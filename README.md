@@ -155,11 +155,11 @@ Homebrew and AUR are still planned. Until they land, use the [one-line installer
 
 `blip` checks GitHub Releases for a newer stable version in the background and
 shows a badge in the TUI when one is available. A popup opens once for a new
-version; press `C` to copy the upgrade command, `Enter` to open the release
-notes, or `M` to stop reminding you about that release. Press `U` any time to
-bring the popup back. The result is cached for 24 hours; `blip` never downloads
-or replaces anything on its own. Source checkouts skip the automatic check; use
-`blip --check-update` there.
+version; press `C` to copy the upgrade command, `R` to be reminded again on the
+next launch, or `Esc` to close. It stays quiet afterwards unless you ask for a
+reminder, while the badge (and `U`) remain available. The result is cached for
+24 hours; `blip` never downloads or replaces anything on its own. Source
+checkouts skip the automatic check; use `blip --check-update` there.
 
 ```bash
 # Check from the CLI (scripts, cron, CI)
@@ -316,8 +316,7 @@ History queries return `total_runs`, `shown_runs`, aggregate `stats` (average an
 | `Esc` | Cancel a running test (also closes a modal) |
 | `U` | Show the upgrade command when a newer release is available |
 | `C` | Copy the upgrade command to the clipboard (update popup) |
-| `Enter` | Open the release notes page (update popup) |
-| `M` | Stop reminding about the current release (update popup) |
+| `R` | Remind me about this release on the next launch (update popup) |
 | `P` | Toggle Privacy Mode |
 | `D` | Delete the selected run from SQLite history |
 | `Q` | Quit `blip` |

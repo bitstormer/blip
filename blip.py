@@ -18,7 +18,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-VERSION = "0.5.1"
+VERSION = "0.5.2"
 DB_PATH = Path.home() / ".blip" / "history.db"
 
 UNICODE_LOGO_DOTS = ("·", "▪", "■", "▪")
@@ -485,6 +485,11 @@ UPDATE_INTERVAL_ENV = "BLIP_UPDATE_INTERVAL"
 UPDATE_FAKE_LATEST_ENV = "BLIP_UPDATE_FAKE_LATEST"
 UPDATE_FAKE_CHANNEL_ENV = "BLIP_UPDATE_FAKE_CHANNEL"
 
+# Feature flag: gate the "Release notes" button and URL block in the update
+# popup. Flip the constant for a future build or set BLIP_RELEASE_NOTES=1.
+SHOW_RELEASE_NOTES = False
+RELEASE_NOTES_ENV = "BLIP_RELEASE_NOTES"
+
 CHANNEL_LABELS = {
     "standalone": "standalone binary",
     "homebrew": "Homebrew",
@@ -656,7 +661,8 @@ def check_for_update(
             "checked_at": now,
             "stale": False,
             "cached": False,
-            "dismissed": None,
+            "prompted": None,
+            "remind": False,
             "error": None,
         }
 
@@ -668,11 +674,16 @@ def check_for_update(
         result = fetch_latest_release()
         if result is not None:
             tag, url = result
-            # Keep a dismissal only while it still points at the newest release.
-            dismissed = cached.get("dismissed") if cached else None
+            # Carry the reminder state only while it still points at the newest
+            # release; a newer version starts fresh. Legacy `dismissed` behaved
+            # like `prompted`, so migrate it on read.
+            prompted = (cached.get("prompted") or cached.get("dismissed")) if cached else None
+            remind = bool(cached.get("remind")) if cached else False
             cached = {"checked_at": now, "latest": tag, "url": url}
-            if dismissed and dismissed == tag:
-                cached["dismissed"] = dismissed
+            if prompted and prompted == tag:
+                cached["prompted"] = prompted
+                if remind:
+                    cached["remind"] = True
             _write_update_cache(cached, cache_path)
             fetched = True
 
@@ -684,7 +695,8 @@ def check_for_update(
         "checked_at": None,
         "stale": False,
         "cached": False,
-        "dismissed": None,
+        "prompted": None,
+        "remind": False,
         "error": None,
     }
     if cached:
@@ -694,7 +706,8 @@ def check_for_update(
         info["update_available"] = is_newer(cached["latest"], VERSION)
         info["cached"] = not fetched
         info["stale"] = bool(not fetched and not fresh)
-        info["dismissed"] = cached.get("dismissed")
+        info["prompted"] = cached.get("prompted") or cached.get("dismissed")
+        info["remind"] = bool(cached.get("remind"))
     if network and not fetched and (force or not fresh):
         info["error"] = "could not reach github.com"
     return info
@@ -754,18 +767,26 @@ def should_auto_prompt_update(
 ) -> bool:
     """Decide whether the TUI should auto-open the update popup.
 
-    Only fires once per session, never during a test or while another modal is
-    up, skips versions the user muted, and requires the modal to fit.
+    The first sighting of a release pops up once. Afterwards it stays quiet
+    unless the user opted into a one-shot "Remind me" reminder. Never fires
+    during a test or while another modal is up, and requires the modal to fit.
     """
     if prompted or testing or modal_open:
         return False
     if not (info and info.get("update_available") and info.get("latest")):
         return False
-    if info.get("latest") == info.get("dismissed"):
+    if info.get("prompted") == info.get("latest") and not info.get("remind"):
         return False
     if max_y < 16 or min(76, max_x - 6) < 48:
         return False
     return True
+
+
+def release_notes_enabled() -> bool:
+    """True when the popup should offer the release-notes link."""
+    if SHOW_RELEASE_NOTES:
+        return True
+    return os.environ.get(RELEASE_NOTES_ENV, "").strip().lower() in ("1", "true", "yes", "on")
 
 
 CLIPBOARD_COMMANDS = (
@@ -813,18 +834,24 @@ def open_url(url: str) -> bool:
     return True
 
 
-def dismiss_update_version(version: str, cache_path: Path = UPDATE_CACHE_PATH) -> None:
-    """Persist that the user does not want to be reminded about `version`.
+def remember_update_prompt(
+    version: str, *, remind: bool = False, cache_path: Path = UPDATE_CACHE_PATH
+) -> None:
+    """Persist the update popup state for `version`.
 
-    Writes into the existing update cache so the automatic popup stays quiet
-    across launches until a newer release appears.
+    Marks the version as already shown so it will not auto-open again, and
+    optionally opts into a one-shot reminder for the next launch.
     """
     if not version:
         return
     cached = _read_update_cache(cache_path) or {}
     cached.setdefault("latest", version)
     cached.setdefault("checked_at", int(time.time()))
-    cached["dismissed"] = version
+    cached["prompted"] = version
+    if remind:
+        cached["remind"] = True
+    else:
+        cached.pop("remind", None)
     _write_update_cache(cached, cache_path)
 
 
@@ -1678,8 +1705,9 @@ class BlipTUI(SpeedTestRunner):
         if modal_w < 48 or max_y < 16:
             return
 
+        release_notes = release_notes_enabled()
         command_lines = textwrap.wrap(command, width=max(20, inner_w)) or [command]
-        url_lines = textwrap.wrap(url, width=max(20, inner_w)) or [url]
+        url_lines = textwrap.wrap(url, width=max(20, inner_w)) if release_notes else []
         modal_h = min(12 + len(command_lines) + len(url_lines), max_y - 4)
         if modal_h < 10:
             return
@@ -1711,7 +1739,7 @@ class BlipTUI(SpeedTestRunner):
 
         if y + 1 < ctrl_y:
             y += 1
-            self.put(y, mx + 2, "Upgrade with:", curses.color_pair(self.C_MUTED), inner_w)
+            self.put(y, mx + 2, "Upgrade command:", curses.color_pair(self.C_MUTED), inner_w)
             y += 1
             for line in command_lines:
                 if y >= ctrl_y - 1:
@@ -1719,7 +1747,7 @@ class BlipTUI(SpeedTestRunner):
                 self.put(y, mx + 2, line, curses.color_pair(self.C_ACCENT), inner_w)
                 y += 1
 
-        if y + 1 < ctrl_y:
+        if release_notes and y + 1 < ctrl_y:
             y += 1
             self.put(y, mx + 2, "Release notes:", curses.color_pair(self.C_MUTED), inner_w)
             y += 1
@@ -1730,11 +1758,12 @@ class BlipTUI(SpeedTestRunner):
                 y += 1
 
         controls = [
-            ("[C]", "Copy", self.C_ACCENT),
-            ("[Enter]", "Open notes", self.C_ACCENT),
+            ("[C]", "Copy command", self.C_ACCENT),
+            ("[R]", "Remind me", self.C_WARN),
             ("[Esc]", "Close", self.C_WHITE),
-            ("[M]", "Don't remind", self.C_WARN),
         ]
+        if release_notes:
+            controls.append(("[Enter]", "Release notes", self.C_ACCENT))
         cx = mx + 2
         for k_txt, d_txt, k_col in controls:
             if cx + len(k_txt) + len(d_txt) + 2 > mx + modal_w - 2:
@@ -1747,12 +1776,15 @@ class BlipTUI(SpeedTestRunner):
     def _maybe_auto_prompt_update(self, max_y: int, max_x: int) -> None:
         """Open the update modal once when a newer release is first detected.
 
-        Deferred while a test or another modal is active, skipped for muted
-        versions, and only shown when the modal would actually fit.
+        Marks the version as shown so it stays quiet on later launches, and
+        consumes a pending one-shot reminder. Deferred while a test or another
+        modal is active, and only shown when the modal fits.
         """
+        latest: str | None = None
         with self.state_lock:
+            info = self.update_info
             if not should_auto_prompt_update(
-                self.update_info,
+                info,
                 self.update_prompted,
                 testing=self.is_testing,
                 modal_open=self.update_modal_open or self.detail_modal_open,
@@ -1762,6 +1794,13 @@ class BlipTUI(SpeedTestRunner):
                 return
             self.update_prompted = True
             self.update_modal_open = True
+            latest = str(info.get("latest")) if info and info.get("latest") else None
+            if info is not None:
+                info["prompted"] = latest
+                info["remind"] = False
+        if latest:
+            # Consume any pending reminder; the popup has now been shown.
+            remember_update_prompt(latest, remind=False)
 
     def _copy_update_command(self) -> None:
         """Copy the detected channel's upgrade command to the clipboard."""
@@ -1784,16 +1823,17 @@ class BlipTUI(SpeedTestRunner):
                 f"Opened release notes: {url}" if ok else "Could not open a browser."
             )
 
-    def _dismiss_update(self) -> None:
-        """Mute reminders for the current release and close the modal."""
+    def _remind_update(self) -> None:
+        """Opt into a one-shot reminder for the current release, then close."""
         info = self.update_info or {}
         latest = info.get("latest")
         if latest:
-            dismiss_update_version(str(latest))
+            remember_update_prompt(str(latest), remind=True)
             with self.state_lock:
                 if self.update_info is not None:
-                    self.update_info["dismissed"] = latest
-                self.status = f"Muted reminders for {latest}."
+                    self.update_info["prompted"] = latest
+                    self.update_info["remind"] = True
+                self.status = "We'll remind you about this release on the next launch."
         self.update_modal_open = False
 
     def _handle_resize(self) -> None:
@@ -2233,10 +2273,13 @@ class BlipTUI(SpeedTestRunner):
                     self.update_modal_open = False
                 elif key in (ord("c"), ord("C")):
                     self._copy_update_command()
-                elif key in (ord("m"), ord("M")):
-                    self._dismiss_update()
+                elif key in (ord("r"), ord("R")):
+                    self._remind_update()
                 elif key in (10, 13, curses.KEY_ENTER):
-                    self._open_update_url()
+                    if release_notes_enabled():
+                        self._open_update_url()
+                    else:
+                        self.update_modal_open = False
                 continue
 
             # Modal-specific controls when details popup is open

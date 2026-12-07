@@ -25,6 +25,7 @@ class UpdateTestCase(unittest.TestCase):
         blip.UPDATE_INTERVAL_ENV,
         blip.UPDATE_FAKE_LATEST_ENV,
         blip.UPDATE_FAKE_CHANNEL_ENV,
+        blip.RELEASE_NOTES_ENV,
     )
 
     def setUp(self) -> None:
@@ -225,51 +226,107 @@ class BadgeTest(UpdateTestCase):
         self.assertEqual(blip.update_badge_text({"update_available": False, "latest": "v0.2.0"}), "")
 
 
-class DismissTest(UpdateTestCase):
-    def test_dismiss_persists_and_is_reported(self) -> None:
+class PromptStateTest(UpdateTestCase):
+    def _cache(self, tmp: str, **extra: object) -> Path:
+        path = Path(tmp) / "update.json"
+        data = {"checked_at": int(blip.time.time()), "latest": "v9.9.9"}
+        data.update(extra)
+        blip._write_update_cache(data, path)
+        return path
+
+    def test_remember_prompt_marks_version_shown(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "update.json"
-            blip._write_update_cache(
-                {"checked_at": int(blip.time.time()), "latest": "v9.9.9"}, path
-            )
-            blip.dismiss_update_version("v9.9.9", path)
+            path = self._cache(tmp)
+            blip.remember_update_prompt("v9.9.9", cache_path=path)
             info = blip.check_for_update(network=False, cache_path=path, interval=86400)
-            self.assertEqual(info["dismissed"], "v9.9.9")
+            self.assertEqual(info["prompted"], "v9.9.9")
+            self.assertFalse(info["remind"])
+
+    def test_remind_is_one_shot_until_cleared(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self._cache(tmp)
+            blip.remember_update_prompt("v9.9.9", remind=True, cache_path=path)
+            info = blip.check_for_update(network=False, cache_path=path, interval=86400)
+            self.assertTrue(info["remind"])
+
+            blip.remember_update_prompt("v9.9.9", remind=False, cache_path=path)
+            info = blip.check_for_update(network=False, cache_path=path, interval=86400)
+            self.assertFalse(info["remind"])
+            self.assertEqual(info["prompted"], "v9.9.9")
 
     def test_empty_version_is_a_noop(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "update.json"
-            blip.dismiss_update_version("", path)
+            blip.remember_update_prompt("", cache_path=path)
             self.assertFalse(path.exists())
 
-    def test_refresh_keeps_match_and_clears_newer(self) -> None:
+    def test_refresh_keeps_state_for_same_and_resets_for_newer(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "update.json"
             blip._write_update_cache(
-                {"checked_at": 1, "latest": "v9.9.9", "dismissed": "v9.9.9"}, path
+                {"checked_at": 1, "latest": "v9.9.9", "prompted": "v9.9.9", "remind": True},
+                path,
             )
             with mock.patch.object(
                 blip, "fetch_latest_release", return_value=("v9.9.9", "u")
             ):
                 blip.check_for_update(force=True, cache_path=path)
-            self.assertEqual(blip._read_update_cache(path).get("dismissed"), "v9.9.9")
+            cached = blip._read_update_cache(path)
+            self.assertEqual(cached.get("prompted"), "v9.9.9")
+            self.assertTrue(cached.get("remind"))
 
             blip._write_update_cache(
-                {"checked_at": 1, "latest": "v9.9.9", "dismissed": "v9.9.9"}, path
+                {"checked_at": 1, "latest": "v9.9.9", "prompted": "v9.9.9", "remind": True},
+                path,
             )
             with mock.patch.object(
                 blip, "fetch_latest_release", return_value=("v10.0.0", "u")
             ):
                 blip.check_for_update(force=True, cache_path=path)
-            self.assertIsNone(blip._read_update_cache(path).get("dismissed"))
+            cached = blip._read_update_cache(path)
+            self.assertIsNone(cached.get("prompted"))
+            self.assertFalse(cached.get("remind"))
+
+    def test_legacy_dismissed_migrates_to_prompted(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self._cache(tmp, dismissed="v9.9.9")
+            info = blip.check_for_update(network=False, cache_path=path, interval=86400)
+            self.assertEqual(info["prompted"], "v9.9.9")
+            self.assertFalse(info["remind"])
 
 
 class AutoPromptTest(UpdateTestCase):
-    BASE = {"update_available": True, "latest": "v9.9.9"}
+    BASE = {
+        "update_available": True,
+        "latest": "v9.9.9",
+        "prompted": None,
+        "remind": False,
+    }
 
-    def test_prompts_when_update_available(self) -> None:
+    def test_prompts_first_sighting(self) -> None:
+        self.assertTrue(blip.should_auto_prompt_update(self.BASE, max_y=30, max_x=100))
+
+    def test_skips_after_already_shown(self) -> None:
+        self.assertFalse(
+            blip.should_auto_prompt_update(
+                {**self.BASE, "prompted": "v9.9.9"}, max_y=30, max_x=100
+            )
+        )
+
+    def test_prompts_when_remind_opted_in(self) -> None:
         self.assertTrue(
-            blip.should_auto_prompt_update(self.BASE, max_y=30, max_x=100)
+            blip.should_auto_prompt_update(
+                {**self.BASE, "prompted": "v9.9.9", "remind": True},
+                max_y=30,
+                max_x=100,
+            )
+        )
+
+    def test_prompts_for_newer_unseen_version(self) -> None:
+        self.assertTrue(
+            blip.should_auto_prompt_update(
+                {**self.BASE, "prompted": "v8.8.8"}, max_y=30, max_x=100
+            )
         )
 
     def test_skips_when_prompted_testing_or_modal(self) -> None:
@@ -284,13 +341,6 @@ class AutoPromptTest(UpdateTestCase):
         )
         self.assertFalse(blip.should_auto_prompt_update(None, max_y=30, max_x=100))
 
-    def test_skips_dismissed_version(self) -> None:
-        self.assertFalse(
-            blip.should_auto_prompt_update(
-                {**self.BASE, "dismissed": "v9.9.9"}, max_y=30, max_x=100
-            )
-        )
-
     def test_skips_when_modal_would_not_fit(self) -> None:
         self.assertFalse(blip.should_auto_prompt_update(self.BASE, max_y=15, max_x=100))
         self.assertFalse(blip.should_auto_prompt_update(self.BASE, max_y=30, max_x=50))
@@ -301,6 +351,66 @@ class AutoPromptTest(UpdateTestCase):
                 {"update_available": False, "latest": "v9.9.9"}, max_y=30, max_x=100
             )
         )
+
+
+class ReleaseNotesFlagTest(UpdateTestCase):
+    def test_disabled_by_default(self) -> None:
+        self.assertFalse(blip.release_notes_enabled())
+
+    def test_env_override_enables(self) -> None:
+        with mock.patch.dict(os.environ, {blip.RELEASE_NOTES_ENV: "1"}):
+            self.assertTrue(blip.release_notes_enabled())
+
+    def test_constant_enables(self) -> None:
+        with mock.patch.object(blip, "SHOW_RELEASE_NOTES", True):
+            self.assertTrue(blip.release_notes_enabled())
+
+
+class UpdateModalRenderTest(UpdateTestCase):
+    def _render(self, enabled: bool) -> tuple[str, tuple[int, int, int, int]]:
+        tui = object.__new__(blip.BlipTUI)
+        for name in ("C_ACCENT", "C_DOWN", "C_UP", "C_WARN", "C_MUTED", "C_SELECT", "C_WHITE"):
+            setattr(tui, name, getattr(blip.BlipTUI, name))
+        tui.update_info = {
+            "update_available": True,
+            "latest": "v9.9.9",
+            "url": "https://github.com/picogeeks/blip/releases/tag/v9.9.9",
+        }
+        writes: list[tuple[int, int, int, str]] = []
+        boxes: list[tuple[int, int, int, int]] = []
+
+        def put(y: int, x: int, text: str, attr: int = 0, max_w: int | None = None) -> None:
+            if max_w is not None:
+                text = text[:max_w]
+            writes.append((y, x, x + len(text), text))
+
+        def draw_box(y: int, x: int, h: int, w: int, title: str, attr: int, fill_bg: bool = False) -> None:
+            boxes.append((y, x, h, w))
+
+        tui.put = put
+        tui.draw_box = draw_box
+        with mock.patch.object(blip, "release_notes_enabled", return_value=enabled):
+            with mock.patch.object(blip.curses, "color_pair", lambda n: n):
+                tui._draw_update_modal(27, 82)
+        text = "\n".join(w[3] for w in writes)
+        return text, boxes[0]
+
+    def test_notes_hidden_when_flag_off(self) -> None:
+        text, _ = self._render(False)
+        self.assertIn("Upgrade command:", text)
+        self.assertNotIn("Release notes", text)
+        self.assertNotIn("Open notes", text)
+
+    def test_notes_shown_when_flag_on(self) -> None:
+        text, _ = self._render(True)
+        self.assertIn("Release notes", text)
+
+    def test_footer_has_copy_and_remind(self) -> None:
+        text, _ = self._render(False)
+        self.assertIn("[C]", text)
+        self.assertIn("Copy command", text)
+        self.assertIn("[R]", text)
+        self.assertIn("Remind", text)
 
 
 class ClipboardTest(UpdateTestCase):

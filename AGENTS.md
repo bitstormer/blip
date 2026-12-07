@@ -113,18 +113,25 @@ All box borders use rounded Unicode box-drawing characters (`╭─╮│╰─�
   `/releases/latest` redirect (the REST API is only a fallback, to avoid its
   unauthenticated rate limit). Result is cached as
   `{"checked_at", "latest", "url"}`, written atomically (`tmp` + `os.replace`).
-  An optional `dismissed` key records the last release the user muted with `M`;
-  it is carried forward only while it still matches `latest`.
+  Optional `prompted` (last version auto-shown) and `remind` (one-shot opt-in)
+  keys track popup state; both are carried forward only while they still match
+  `latest`. Legacy `dismissed` is read as `prompted`.
 - Default cache TTL is 24h. `BLIP_UPDATE_INTERVAL` overrides it (`30s`, `15m`,
   `24h`, `7d`, or raw seconds; `0` = every launch). `BLIP_NO_UPDATE_CHECK=1` or
   `--no-update-check` disables it. `BLIP_UPDATE_FAKE_LATEST` /
   `BLIP_UPDATE_FAKE_CHANNEL` are dev-only overrides that bypass the cache.
-- The TUI opens the update popup automatically once per version when a newer
-  release is detected (`should_auto_prompt_update()` gates on test/modal state,
-  dismissal, and terminal size; it is deferred, never shown mid-test). Popup
-  keys: `C` copies the upgrade command (`copy_to_clipboard()`), `Enter` opens the
-  release page (`open_url()`), `M` mutes the version, `Esc` closes. `U` reopens
-  it manually.
+- The TUI opens the update popup automatically **once** when a newer release is
+  first detected (`should_auto_prompt_update()` gates on test/modal state,
+  `prompted`/`remind`, and terminal size; it is deferred, never shown mid-test).
+  After showing, it stays quiet on later launches unless the user pressed `R`
+  (remind me): that schedules one more popup on the next launch and is then
+  consumed. Badge and `U` remain available. Popup keys: `C` copies the upgrade
+  command (`copy_to_clipboard()`), `R` opts into the next reminder, `Esc` closes.
+  `SHOW_RELEASE_NOTES` (default `False`, `BLIP_RELEASE_NOTES=1` to test) gates a
+  `Enter` "Release notes" button and its URL block; when off, `Enter` closes and
+  neither the button nor the URL is rendered.
+- The clean-state writer is `remember_update_prompt(version, remind=...)`; do not
+  reintroduce a mute-by-default path.
 - The app **notifies only**. It never downloads or replaces itself; the popup
   and `--check-update` print the upgrade command for the detected channel
   (`detect_install_channel()` → `upgrade_command()`). `--check-update --copy`
@@ -179,7 +186,7 @@ All box borders use rounded Unicode box-drawing characters (`╭─╮│╰─�
   - `Enter`: Open run details modal (`Esc`, `Enter`, `Q`, `C` to close)
   - `↑` / `↓`: Browse history rows (`←` / `→` also step runs inside modal)
   - `Esc`: Cancel a running test (`SpeedTestRunner.cancel()`); also closes modals
-  - `U`: Open the update modal (or report "up to date" / "check unavailable"). The modal auto-opens once per version; inside it `C` copies the upgrade command, `Enter` opens the release page, `M` mutes the version, and `Esc` closes.
+  - `U`: Open the update modal (or report "up to date" / "check unavailable"). The modal auto-opens once per version; inside it `C` copies the upgrade command, `R` schedules one more reminder on the next launch, `Esc` closes, and `Enter` opens release notes only when `SHOW_RELEASE_NOTES`/`BLIP_RELEASE_NOTES` is enabled.
   - `P`: Toggle Privacy Mode
   - `D`: Delete selected run from SQLite
   - `Q`: Quit application
