@@ -148,6 +148,21 @@ class CancelTest(unittest.TestCase):
         runner.cancel()
         self.assertTrue(runner.cancel_event.is_set())
 
+    def test_live_rate_sampling_intervals_and_cap(self) -> None:
+        runner = blip.SpeedTestRunner()
+        samples: list[float] = []
+        # Too soon (< 0.10s) -> ignored
+        t, b = runner._sample_live_rate(samples, 1.0, 0, 1_000_000, 1.05)
+        self.assertEqual((t, b, samples), (1.0, 0, []))
+        # At 0.10s with 1 MB transferred -> 80 Mbps
+        t, b = runner._sample_live_rate(samples, 1.0, 0, 1_000_000, 1.10)
+        self.assertEqual((t, b), (1.10, 1_000_000))
+        self.assertAlmostEqual(samples[0], 80.0, places=3)
+        # Buffer caps at 64 samples
+        for i in range(70):
+            t, b = runner._sample_live_rate(samples, t, b, b + 500_000, t + 0.11)
+        self.assertEqual(len(samples), 64)
+
 
 class InterfaceTest(unittest.TestCase):
     def test_legacy_vpn_suffix(self) -> None:

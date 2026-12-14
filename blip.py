@@ -978,6 +978,8 @@ class SpeedTestRunner:
         self.ping_val = "--"
         self.down_val = "--"
         self.up_val = "--"
+        self.live_down_samples: list[float] = []
+        self.live_up_samples: list[float] = []
 
         # Connection & Edge Metadata
         self.isp = "Detecting ISP..."
@@ -999,6 +1001,26 @@ class SpeedTestRunner:
     def cancel(self) -> None:
         """Request cancellation of the active test."""
         self.cancel_event.set()
+
+    def _sample_live_rate(
+        self,
+        samples: list[float],
+        last_t: float,
+        last_bytes: int,
+        total_bytes: int,
+        now: float,
+        min_interval: float = 0.10,
+    ) -> tuple[float, int]:
+        """Record an interval Mbps sample every min_interval seconds under state_lock."""
+        dt = now - last_t
+        if dt < min_interval:
+            return last_t, last_bytes
+        mbps = ((total_bytes - last_bytes) * 8) / (dt * 1_000_000)
+        with self.state_lock:
+            samples.append(mbps)
+            if len(samples) > 64:
+                del samples[:-64]
+        return now, total_bytes
 
     def _classify_physical_iface(self, iface: str, sys_name: str) -> tuple[str, str]:
         low = iface.lower()
@@ -1263,11 +1285,16 @@ class SpeedTestRunner:
                 raise RuntimeError(f"Download HTTP {resp.status}")
 
             received = 0
+            sample_t, sample_bytes = t0, 0
             while chunk := resp.read(65536):
                 if self.cancel_event.is_set():
                     raise TestCancelled
                 received += len(chunk)
-                elapsed = max(time.perf_counter() - t0, 0.001)
+                now = time.perf_counter()
+                sample_t, sample_bytes = self._sample_live_rate(
+                    self.live_down_samples, sample_t, sample_bytes, received, now
+                )
+                elapsed = max(now - t0, 0.001)
                 live_mbps = (received * 8) / (elapsed * 1_000_000)
                 frac = min(received / down_bytes, 1.0)
                 with self.state_lock:
@@ -1301,7 +1328,13 @@ class SpeedTestRunner:
                 to_send = min(len(chunk_data), up_bytes - sent)
                 conn.send(chunk_data[:to_send])
                 sent += to_send
-                elapsed = max(time.perf_counter() - t0, 0.001)
+                now = time.perf_counter()
+                if sent == to_send:
+                    sample_t, sample_bytes = t0, 0
+                sample_t, sample_bytes = self._sample_live_rate(
+                    self.live_up_samples, sample_t, sample_bytes, sent, now
+                )
+                elapsed = max(now - t0, 0.001)
                 live_up = (sent * 8) / (elapsed * 1_000_000)
                 frac = min(sent / up_bytes, 1.0)
                 with self.state_lock:
@@ -1361,11 +1394,16 @@ class SpeedTestRunner:
             )
             resp = conn.getresponse()
             received = 0
+            sample_t, sample_bytes = t0, 0
             while chunk := resp.read(65536):
                 if self.cancel_event.is_set():
                     raise TestCancelled
                 received += len(chunk)
-                elapsed = max(time.perf_counter() - t0, 0.001)
+                now = time.perf_counter()
+                sample_t, sample_bytes = self._sample_live_rate(
+                    self.live_down_samples, sample_t, sample_bytes, received, now
+                )
+                elapsed = max(now - t0, 0.001)
                 live_mbps = (received * 8) / (elapsed * 1_000_000)
                 frac = min(received / target_down, 1.0)
                 with self.state_lock:
@@ -1390,13 +1428,18 @@ class SpeedTestRunner:
             up_conn.putheader("Content-Type", "application/octet-stream")
             up_conn.putheader("Content-Length", str(target_up))
             up_conn.endheaders()
+            sample_t, sample_bytes = t0, 0
             while sent < target_up:
                 if self.cancel_event.is_set():
                     raise TestCancelled
                 to_send = min(len(chunk_data), target_up - sent)
                 up_conn.send(chunk_data[:to_send])
                 sent += to_send
-                elapsed = max(time.perf_counter() - t0, 0.001)
+                now = time.perf_counter()
+                sample_t, sample_bytes = self._sample_live_rate(
+                    self.live_up_samples, sample_t, sample_bytes, sent, now
+                )
+                elapsed = max(now - t0, 0.001)
                 with self.state_lock:
                     self.up_val = f"{(sent * 8) / (elapsed * 1_000_000):.2f}"
                     self.progress = 0.82 + min(sent / target_up, 1.0) * 0.16
@@ -1436,6 +1479,7 @@ class BlipTUI(SpeedTestRunner):
 
         self.is_testing = False
         self.privacy_mode = privacy_mode
+        self.trend_mode = "speed"  # speed | ping
         self.detail_modal_open = False
         self.update_modal_open = False
         self.update_prompted = False
@@ -1511,6 +1555,8 @@ class BlipTUI(SpeedTestRunner):
                 self.ping_val = "..."
                 self.down_val = "..."
                 self.up_val = "..."
+                self.live_down_samples = []
+                self.live_up_samples = []
                 self.status = "Refreshing network & ISP metadata..."
 
             self._fetch_network_meta()
@@ -1596,21 +1642,90 @@ class BlipTUI(SpeedTestRunner):
         return split_legacy_iface_vpn(raw_iface, raw_vpn)
 
     def _draw_header_trends(
-        self, y: int, x: int, w: int, rows: list[tuple], selected_idx: int
+        self,
+        y: int,
+        x: int,
+        w: int,
+        rows: list[tuple],
+        selected_idx: int,
+        trend_mode: str = "speed",
+        is_testing: bool = False,
+        live_down: list[float] | None = None,
+        live_up: list[float] | None = None,
+        phase: str = "idle",
+        ping_v: str = "--",
+        down_v: str = "--",
+        up_v: str = "--",
     ) -> None:
-        """Compact 5-line Speed Trends sparkline widget tucked into the top-right header."""
-        self.draw_box(y, x, 5, w, "SPEED TRENDS", curses.color_pair(self.C_ACCENT))
+        """Compact 5-line braille Trends widget tucked into the top-right header."""
+        if is_testing:
+            title = "LIVE TRENDS"
+        elif trend_mode == "ping":
+            title = "LATENCY TRENDS"
+        else:
+            title = "SPEED TRENDS"
+        self.draw_box(y, x, 5, w, title, curses.color_pair(self.C_ACCENT))
         inner_w = w - 4
         if inner_w < 16:
+            return
+
+        spark_w = max(6, inner_w - 11)
+        samples_per_cell = 2 if USE_UNICODE else 1
+        max_samples = spark_w * samples_per_cell
+
+        def draw_spark_row(
+            row_y: int,
+            label: str,
+            vals: list[float],
+            color_id: int,
+            sel_cell: int = -1,
+            pad_left: int = 0,
+            empty_msg: str = "",
+        ) -> None:
+            self.put(row_y, x + 2, f"{label} ", curses.color_pair(color_id) | curses.A_BOLD, 2)
+            if not vals and empty_msg:
+                self.put(row_y, x + 4, empty_msg, curses.color_pair(self.C_MUTED), inner_w - 2)
+                return
+            peak = max(vals) if vals else 1.0
+            scale = peak if peak > 0 else 1.0
+            chars = render_sparkline(vals, scale)
+            for idx, ch in enumerate(chars):
+                is_sel = idx == sel_cell
+                attr = curses.color_pair(color_id) | (curses.A_BOLD | curses.A_REVERSE if is_sel else 0)
+                self.put(row_y, x + 4 + pad_left + idx, ch, attr, 1)
+            peak_num = f"{peak:>3.0f}"
+            max_x = x + w - 2 - 4 - len(peak_num)
+            self.put(row_y, max_x, "max ", curses.color_pair(self.C_MUTED), 4)
+            self.put(row_y, max_x + 4, peak_num, curses.color_pair(color_id), len(peak_num))
+
+        if is_testing:
+            d_samples = (live_down or [])[-max_samples:]
+            u_samples = (live_up or [])[-max_samples:]
+            d_cells = (len(d_samples) + samples_per_cell - 1) // samples_per_cell
+            u_cells = (len(u_samples) + samples_per_cell - 1) // samples_per_cell
+            draw_spark_row(
+                y + 1, "↓", d_samples, self.C_DOWN, pad_left=spark_w - d_cells, empty_msg="waiting..."
+            )
+            draw_spark_row(
+                y + 2, "↑", u_samples, self.C_UP, pad_left=spark_w - u_cells, empty_msg="waiting..."
+            )
+            self.put(y + 3, x + 2, "LIVE", curses.color_pair(self.C_ACCENT) | curses.A_BOLD, 4)
+            if phase == "ping":
+                p_txt = f"ping {ping_v}ms"
+                self.put(y + 3, x + w - 2 - len(p_txt), p_txt, curses.color_pair(self.C_WARN), len(p_txt))
+            else:
+                d_txt = f"↓{down_v} "
+                u_txt = f"↑{up_v}"
+                rx = x + w - 2 - len(d_txt) - len(u_txt)
+                self.put(y + 3, rx, d_txt, curses.color_pair(self.C_DOWN), len(d_txt))
+                self.put(y + 3, rx + len(d_txt), u_txt, curses.color_pair(self.C_UP), len(u_txt))
             return
 
         if not rows:
             self.put(y + 2, x + 2, "No history yet", curses.color_pair(self.C_MUTED), inner_w)
             return
 
-        spark_w = max(6, inner_w - 11)
-        samples_per_cell = 2 if USE_UNICODE else 1
-        sample_count = min(len(rows), spark_w * samples_per_cell)
+        sample_count = min(len(rows), max_samples)
         recent = list(reversed(rows[:sample_count]))
         offset = sample_count % samples_per_cell
         cell_count = (sample_count + samples_per_cell - 1) // samples_per_cell
@@ -1621,28 +1736,20 @@ class BlipTUI(SpeedTestRunner):
         )
         pad_left = spark_w - cell_count
 
-        def draw_spark_row(row_y: int, arrow: str, vals: list[float], color_id: int) -> None:
-            peak = max(vals) if vals else 1.0
-            scale = peak if peak > 0 else 1.0
-            self.put(row_y, x + 2, f"{arrow} ", curses.color_pair(color_id) | curses.A_BOLD, 2)
-            chars = render_sparkline(vals, scale)
-            for idx, ch in enumerate(chars):
-                is_sel = idx == sel_cell_idx
-                attr = curses.color_pair(color_id) | (curses.A_BOLD | curses.A_REVERSE if is_sel else 0)
-                self.put(row_y, x + 4 + pad_left + idx, ch, attr, 1)
-            peak_num = f"{peak:>3.0f}"
-            max_x = x + w - 2 - 4 - len(peak_num)
-            self.put(row_y, max_x, "max ", curses.color_pair(self.C_MUTED), 4)
-            self.put(row_y, max_x + 4, peak_num, curses.color_pair(color_id), len(peak_num))
-
-        draw_spark_row(y + 1, "↓", [r[3] for r in recent], self.C_DOWN)
-        draw_spark_row(y + 2, "↑", [r[4] for r in recent], self.C_UP)
+        if trend_mode == "ping":
+            pings = [float(r[2]) for r in recent]
+            jitters = [0.0 if i == 0 else abs(pings[i] - pings[i - 1]) for i in range(len(pings))]
+            draw_spark_row(y + 1, "P", pings, self.C_WARN, sel_cell=sel_cell_idx, pad_left=pad_left)
+            draw_spark_row(y + 2, "J", jitters, self.C_ACCENT, sel_cell=sel_cell_idx, pad_left=pad_left)
+        else:
+            draw_spark_row(
+                y + 1, "↓", [r[3] for r in recent], self.C_DOWN, sel_cell=sel_cell_idx, pad_left=pad_left
+            )
+            draw_spark_row(
+                y + 2, "↑", [r[4] for r in recent], self.C_UP, sel_cell=sel_cell_idx, pad_left=pad_left
+            )
 
         sel = rows[selected_idx]
-        id_part = f"#{sel[0]} "
-        down_part = f"↓{sel[3]:.0f} "
-        up_part = f"↑{sel[4]:.0f}"
-        readout_len = len(id_part) + len(down_part) + len(up_part)
         if sel_cell_idx >= 0:
             self.put(
                 y + 3,
@@ -1651,10 +1758,20 @@ class BlipTUI(SpeedTestRunner):
                 curses.color_pair(self.C_ACCENT) | curses.A_BOLD,
                 1,
             )
-        rx = x + w - 2 - readout_len
-        self.put(y + 3, rx, id_part, curses.color_pair(self.C_ACCENT), len(id_part))
-        self.put(y + 3, rx + len(id_part), down_part, curses.color_pair(self.C_DOWN), len(down_part))
-        self.put(y + 3, rx + len(id_part) + len(down_part), up_part, curses.color_pair(self.C_UP), len(up_part))
+        id_part = f"#{sel[0]} "
+        if trend_mode == "ping":
+            ping_part = f"{sel[2]:.1f}ms"
+            rx = x + w - 2 - len(id_part) - len(ping_part)
+            self.put(y + 3, rx, id_part, curses.color_pair(self.C_ACCENT), len(id_part))
+            self.put(y + 3, rx + len(id_part), ping_part, curses.color_pair(self.C_WARN), len(ping_part))
+        else:
+            down_part = f"↓{sel[3]:.0f} "
+            up_part = f"↑{sel[4]:.0f}"
+            readout_len = len(id_part) + len(down_part) + len(up_part)
+            rx = x + w - 2 - readout_len
+            self.put(y + 3, rx, id_part, curses.color_pair(self.C_ACCENT), len(id_part))
+            self.put(y + 3, rx + len(id_part), down_part, curses.color_pair(self.C_DOWN), len(down_part))
+            self.put(y + 3, rx + len(id_part) + len(down_part), up_part, curses.color_pair(self.C_UP), len(up_part))
 
     def _draw_detail_modal(self, max_y: int, max_x: int, rows: list[tuple], privacy: bool) -> None:
         """Draws a centered modal dialog with full run details, Edge Node, Public IP, and navigation controls."""
@@ -1959,6 +2076,9 @@ class BlipTUI(SpeedTestRunner):
                 self.lan_ip,
             )
             rows = list(self.rows)
+            trend_mode = self.trend_mode
+            live_down = list(self.live_down_samples)
+            live_up = list(self.live_up_samples)
 
         if is_testing:
             self.anim_tick = (self.anim_tick + 1) % 4
@@ -2038,7 +2158,21 @@ class BlipTUI(SpeedTestRunner):
         self.put(5, meta_x, payload_txt, curses.color_pair(self.C_MUTED), meta_max_w)
 
         if show_header_trends:
-            self._draw_header_trends(1, trends_x, trends_w, rows, self.selected_idx)
+            self._draw_header_trends(
+                1,
+                trends_x,
+                trends_w,
+                rows,
+                self.selected_idx,
+                trend_mode=trend_mode,
+                is_testing=is_testing,
+                live_down=live_down,
+                live_up=live_up,
+                phase=phase,
+                ping_v=ping_v,
+                down_v=down_v,
+                up_v=up_v,
+            )
 
         # ── 2. Option A: Two-Column Split (CONNECTION PROFILE | EDGE & ROUTE) ─
         split_gap = 1
@@ -2275,8 +2409,10 @@ class BlipTUI(SpeedTestRunner):
             ("[↑/↓]", "Browse", self.C_ACCENT),
             ("[P]", privacy_label, self.C_WARN if privacy else self.C_ACCENT),
             ("[D]", "Delete", self.C_ACCENT),
-            ("[Q]", "Quit", self.C_ACCENT),
         ]
+        if show_header_trends:
+            keys.append(("[T]", "Ping" if trend_mode == "ping" else "Trend", self.C_WARN if trend_mode == "ping" else self.C_ACCENT))
+        keys.append(("[Q]", "Quit", self.C_ACCENT))
         kx = margin
         for key_cap, desc, k_col in keys:
             self.put(max_y - 1, kx, key_cap, curses.color_pair(k_col) | curses.A_BOLD)
@@ -2357,6 +2493,12 @@ class BlipTUI(SpeedTestRunner):
                         self.size_preset_idx = (self.size_preset_idx + 1) % len(SIZE_PRESETS)
                         lbl, d_b, u_b = SIZE_PRESETS[self.size_preset_idx]
                         self.status = f"Test payload set to {lbl} ({d_b // 1_000_000} MB ↓ / {u_b // 1_000_000} MB ↑)"
+            elif key in (ord("t"), ord("T")):
+                with self.state_lock:
+                    self.trend_mode = "ping" if self.trend_mode == "speed" else "speed"
+                    if not self.is_testing:
+                        mode_lbl = "Latency & Jitter" if self.trend_mode == "ping" else "Download & Upload"
+                        self.status = f"Trends view: {mode_lbl}"
             elif key in (ord("u"), ord("U")):
                 with self.state_lock:
                     info = self.update_info
