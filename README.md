@@ -9,23 +9,33 @@ made with ♥ by picogeeks.com
 
 # blip
 
-**A fast, zero-dependency internet speed test CLI + TUI for your terminal.**
+**A fast, zero-dependency internet speed test TUI + CLI for your terminal.**
 
 [![CI](https://github.com/picogeeks/blip/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/picogeeks/blip/actions/workflows/ci.yml) [![Latest release](https://img.shields.io/github/v/release/picogeeks/blip?color=00afff&label=release)](https://github.com/picogeeks/blip/releases/latest) [![MIT license](https://img.shields.io/badge/license-MIT-00d787)](https://github.com/picogeeks/blip/blob/main/LICENSE) ![macOS and Linux](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-00afff) ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-af87ff)
 
-`blip` measures your internet speed from the terminal. It ships as a standalone binary for **macOS** and **Linux** (`x86_64` and `arm64`) with **no Python runtime required**, installs from PyPI as the pure-Python package [`blip-speedtest`](https://pypi.org/project/blip-speedtest/), or runs directly from source using nothing but the Python standard library.
+![blip interactive TUI demo](https://raw.githubusercontent.com/picogeeks/blip/main/assets/demo-tui.gif?v=0.6.0)
 
-- **Interactive TUI** — live latency, download, and upload gauges, speed-trend sparklines, and a browsable run history.
-- **CLI and JSON modes** — scriptable one-shot tests with structured output for automation and dashboards.
-- **More than a number** — ISP and ASN, edge node, TLS version, public IP, physical interface, and VPN detection.
-- **Private and local** — runs are stored in SQLite on your machine. No accounts, no telemetry, no analytics.
-- **Built-in Privacy Mode** — redact ISP, location, IPs, interface, VPN, and edge node everywhere with one flag.
+```bash
+# Install standalone binary (macOS / Linux) — no Python required
+curl -fsSL https://github.com/picogeeks/blip/releases/latest/download/install.sh | bash
 
----
+# Or install from PyPI
+pipx install blip-speedtest
 
-## Table of Contents
+# Launch the TUI, or run a one-shot CLI test
+blip
+blip --run
+```
 
-- [Quick start](#quick-start)
+- **`btop`-style braille trends** — live waveforms while testing, historical `↓`/`↑` sparklines, and `[T]` for latency & jitter.
+- **8 built-in color themes** — `default`, `catppuccin`, `dracula`, `tokyo-night`, `nord`, `gruvbox`, `solarized-dark`, `solarized-light` (`[C]` or `--theme`).
+- **Zero external dependencies** — standalone macOS/Linux binaries (`x86_64` & `arm64`) or pure Python 3.10+ stdlib.
+- **Rich connection telemetry** — ISP & ASN, edge node, TLS version, public/LAN IP, physical interface, and VPN detection.
+- **Private & local** — SQLite history on your machine, zero telemetry/accounts, and one-key Privacy Mode (`[P]` / `--privacy`).
+
+<details>
+<summary>Table of Contents</summary>
+
 - [Demo](#demo)
 - [Features](#features)
 - [Installation](#installation)
@@ -52,32 +62,13 @@ made with ♥ by picogeeks.com
 - [Development](#development)
 - [License](#license)
 
----
-
-## Quick start
-
-```bash
-# Install the standalone binary (macOS or Linux)
-curl -fsSL https://github.com/picogeeks/blip/releases/latest/download/install.sh | bash
-
-# Launch the interactive dashboard
-blip
-
-# Or run a one-shot test in the terminal
-blip --run
-```
-
-The installer verifies the download, installs to `~/.local/bin`, and prints the commands for your shell. See [Installation](#installation) for other methods.
+</details>
 
 ---
 
 ## Demo
 
-### TUI recording
-
-![blip interactive TUI demo](https://raw.githubusercontent.com/picogeeks/blip/main/assets/demo-tui.gif?v=0.6.0)
-
-### CLI recording
+### Headless CLI
 
 ![blip headless CLI demo](https://raw.githubusercontent.com/picogeeks/blip/main/assets/demo-cli.gif?v=0.6.0)
 
