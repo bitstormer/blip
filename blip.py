@@ -18,7 +18,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-VERSION = "0.5.2"
+VERSION = "0.5.3"
 DB_PATH = Path.home() / ".blip" / "history.db"
 
 UNICODE_LOGO_DOTS = ("·", "▪", "■", "▪")
@@ -38,6 +38,8 @@ ASCII_PULSE_BARS = (
 H_EIGHTHS = (" ", "▏", "▎", "▍", "▌", "▋", "▊", "▉", "█")
 UNICODE_SPARK_BARS = ("▁", "▂", "▃", "▄", "▅", "▆", "▇", "█")
 ASCII_SPARK_BARS = (".", ":", "-", "=", "+", "*", "#", "@")
+_BRAILLE_LEFT = (0x00, 0x40, 0x44, 0x46, 0x47)
+_BRAILLE_RIGHT = (0x00, 0x80, 0xA0, 0xB0, 0xB8)
 
 # Canonical logo art. Keep these as the single authoring source: the TUI and
 # CLI render them through build_logo_lines(), and scripts/sync_install_logo.py
@@ -309,6 +311,31 @@ def format_edge_node(colo_raw: object, privacy: bool = False) -> str:
         return "••• (Location Hidden)"
     _, display = parse_colo_info(colo_raw)
     return display
+
+
+def _braille_level(val: float | None, scale: float) -> int:
+    """Map a sample value to a 0..4 braille column dot height."""
+    if val is None or val <= 0:
+        return 0
+    return min(4, max(1, int(round((val / scale) * 4))))
+
+
+def render_sparkline(vals: list[float], peak: float | None = None) -> str:
+    """Render values as a btop-style 2-samples-per-cell braille graph (or ASCII fallback)."""
+    if not vals:
+        return ""
+    scale = peak if (peak is not None and peak > 0) else max(vals)
+    if scale <= 0:
+        scale = 1.0
+    if not USE_UNICODE:
+        return "".join(ASCII_SPARK_BARS[min(7, max(0, int(round((v / scale) * 7))))] for v in vals)
+    padded: list[float | None] = ([None] if len(vals) % 2 else []) + list(vals)
+    chars: list[str] = []
+    for idx in range(0, len(padded), 2):
+        left = _BRAILLE_LEFT[_braille_level(padded[idx], scale)]
+        right = _BRAILLE_RIGHT[_braille_level(padded[idx + 1], scale)]
+        chars.append(chr(0x2800 | left | right))
+    return "".join(chars)
 
 
 def render_thick_bar(width: int, progress: float) -> str:
@@ -1582,38 +1609,52 @@ class BlipTUI(SpeedTestRunner):
             return
 
         spark_w = max(6, inner_w - 11)
-        sample_count = min(len(rows), spark_w)
+        samples_per_cell = 2 if USE_UNICODE else 1
+        sample_count = min(len(rows), spark_w * samples_per_cell)
         recent = list(reversed(rows[:sample_count]))
-        sel_bar_idx = (sample_count - 1 - selected_idx) if selected_idx < sample_count else -1
-        pad_left = spark_w - sample_count
+        offset = sample_count % samples_per_cell
+        cell_count = (sample_count + samples_per_cell - 1) // samples_per_cell
+        sel_cell_idx = (
+            ((sample_count - 1 - selected_idx) + offset) // samples_per_cell
+            if selected_idx < sample_count
+            else -1
+        )
+        pad_left = spark_w - cell_count
 
         def draw_spark_row(row_y: int, arrow: str, vals: list[float], color_id: int) -> None:
             peak = max(vals) if vals else 1.0
             scale = peak if peak > 0 else 1.0
             self.put(row_y, x + 2, f"{arrow} ", curses.color_pair(color_id) | curses.A_BOLD, 2)
-            for idx, v in enumerate(vals):
-                level = min(7, max(0, int(round((v / scale) * 7))))
-                ch = SPARK_BARS[level]
-                is_sel = idx == sel_bar_idx
+            chars = render_sparkline(vals, scale)
+            for idx, ch in enumerate(chars):
+                is_sel = idx == sel_cell_idx
                 attr = curses.color_pair(color_id) | (curses.A_BOLD | curses.A_REVERSE if is_sel else 0)
                 self.put(row_y, x + 4 + pad_left + idx, ch, attr, 1)
-            max_lbl = f"max {peak:>3.0f}"
-            self.put(row_y, x + w - 2 - len(max_lbl), max_lbl, curses.color_pair(self.C_MUTED), len(max_lbl))
+            peak_num = f"{peak:>3.0f}"
+            max_x = x + w - 2 - 4 - len(peak_num)
+            self.put(row_y, max_x, "max ", curses.color_pair(self.C_MUTED), 4)
+            self.put(row_y, max_x + 4, peak_num, curses.color_pair(color_id), len(peak_num))
 
         draw_spark_row(y + 1, "↓", [r[3] for r in recent], self.C_DOWN)
         draw_spark_row(y + 2, "↑", [r[4] for r in recent], self.C_UP)
 
         sel = rows[selected_idx]
-        readout = f"#{sel[0]} ↓{sel[3]:.0f} ↑{sel[4]:.0f}"
-        self.put(y + 3, x + w - 2 - len(readout), readout, curses.color_pair(self.C_ACCENT), len(readout))
-        if sel_bar_idx >= 0:
+        id_part = f"#{sel[0]} "
+        down_part = f"↓{sel[3]:.0f} "
+        up_part = f"↑{sel[4]:.0f}"
+        readout_len = len(id_part) + len(down_part) + len(up_part)
+        if sel_cell_idx >= 0:
             self.put(
                 y + 3,
-                x + 4 + pad_left + sel_bar_idx,
+                x + 4 + pad_left + sel_cell_idx,
                 "▲",
                 curses.color_pair(self.C_ACCENT) | curses.A_BOLD,
                 1,
             )
+        rx = x + w - 2 - readout_len
+        self.put(y + 3, rx, id_part, curses.color_pair(self.C_ACCENT), len(id_part))
+        self.put(y + 3, rx + len(id_part), down_part, curses.color_pair(self.C_DOWN), len(down_part))
+        self.put(y + 3, rx + len(id_part) + len(down_part), up_part, curses.color_pair(self.C_UP), len(up_part))
 
     def _draw_detail_modal(self, max_y: int, max_x: int, rows: list[tuple], privacy: bool) -> None:
         """Draws a centered modal dialog with full run details, Edge Node, Public IP, and navigation controls."""

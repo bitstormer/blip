@@ -46,6 +46,24 @@ class UnicodeModeTest(unittest.TestCase):
         self.assertEqual(len(bar), 10)
         self.assertTrue(set(bar) <= set("█░▏▎▍▌▋▊▉ "))
 
+    def test_unicode_braille_sparkline(self) -> None:
+        blip.set_unicode(True)
+        self.assertEqual(blip.render_sparkline([]), "")
+        # Odd count right-aligns into the right dot column of the first cell.
+        self.assertEqual(blip.render_sparkline([100.0]), "⢸")
+        # Even count packs 2 samples per braille cell.
+        self.assertEqual(blip.render_sparkline([25.0, 100.0], peak=100.0), "⣸")
+        self.assertEqual(blip.render_sparkline([100.0, 100.0, 100.0], peak=100.0), "⢸⣿")
+        # Positive tiny values still show at least 1 dot; zero shows none.
+        self.assertEqual(blip.render_sparkline([0.0, 1.0], peak=100.0), "⢀")
+
+    def test_ascii_sparkline(self) -> None:
+        blip.set_unicode(False)
+        spark = blip.render_sparkline([0.0, 50.0, 100.0], peak=100.0)
+        self.assertTrue(spark.isascii())
+        self.assertEqual(len(spark), 3)
+        self.assertEqual(spark, ".+@")
+
     def test_logo_templates_are_the_single_source(self) -> None:
         self.assertEqual(len(blip.LOGO_UNICODE), 5)
         self.assertEqual(len(blip.LOGO_ASCII), 5)
