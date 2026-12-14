@@ -75,11 +75,11 @@ The installer verifies the download, installs to `~/.local/bin`, and prints the 
 
 ### TUI recording
 
-![blip interactive TUI demo](https://raw.githubusercontent.com/picogeeks/blip/main/assets/demo-tui.gif)
+![blip interactive TUI demo](https://raw.githubusercontent.com/picogeeks/blip/main/assets/demo-tui.gif?v=0.6.0)
 
 ### CLI recording
 
-![blip headless CLI demo](https://raw.githubusercontent.com/picogeeks/blip/main/assets/demo-cli.gif)
+![blip headless CLI demo](https://raw.githubusercontent.com/picogeeks/blip/main/assets/demo-cli.gif?v=0.6.0)
 
 > Both recordings run in **Privacy Mode** (`--privacy`), so ISP, location, IPs, interface, VPN, and edge node are redacted. Regenerate them locally with [`./assets/record.sh`](https://github.com/picogeeks/blip/blob/main/assets/record.sh) (requires [VHS](https://github.com/charmbracelet/vhs)).
 
