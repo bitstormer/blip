@@ -60,7 +60,7 @@ All box borders use rounded Unicode box-drawing characters (`╭─╮│╰─�
 2. **Header (`y=1..6`):**
    - Left: 5-row logo + row 6 signature.
    - Center: Optional `🔒 PRIVACY MODE ACTIVE` banner (`y=1`), subtitle (`y=2`), `Interface` (`y=3`), `VPN` (`y=4`), `Payload` (`y=5`).
-   - Right (when `max_x >= 98`): 5-line `SPEED TRENDS` box (`y=1..5`) showing `↓` and `↑` Unicode sparklines (`▁▂▃▄▅▆▇█`), max peaks, and a `▲` cursor synced to `self.selected_idx`.
+   - Right (when `max_x >= 98`): 5-line `SPEED TRENDS` box (`y=1..5`) showing `btop`-style 2-samples-per-cell braille sparklines (`↓`/`↑` in Speed mode, `P`/`J` in `[T]` Latency & Jitter mode, and `LIVE TRENDS` while testing), max peaks, and a `▲` cursor synced to `self.selected_idx`.
 3. **Option A Two-Column Profile Split (`y=7..12`, `h=6`):**
    - Left (`CONNECTION PROFILE`, `C_WHITE` border): `ISP` (with ASN), `Location`, `Interface` + `LAN` IP, `VPN`.
    - Right (`EDGE & ROUTE`, `C_ACCENT` border): `Node` (`IATA (City, CC)`), `Server`, `Protocol` (`HTTP/1.1 • TLS 1.3`), `Public IP`.
@@ -146,7 +146,7 @@ All box borders use rounded Unicode box-drawing characters (`╭─╮│╰─�
   so development and demo recordings stay quiet; `--check-update` still works.
 
 ### Configuration (`~/.blip/config.json`)
-- Optional defaults: `size`, `privacy`, `color`, `unicode`, `db`, `update_interval`.
+- Optional defaults: `size`, `privacy`, `color`, `unicode`, `db`, `update_interval`, `theme`.
   `BLIP_CONFIG` overrides the path.
 - Precedence is **CLI flag > environment variable > config file > built-in default**
   (`resolve_settings()`). Add explicit opposites (`--no-privacy`, `--color`,
@@ -187,6 +187,8 @@ All box borders use rounded Unicode box-drawing characters (`╭─╮│╰─�
   - `↑` / `↓`: Browse history rows (`←` / `→` also step runs inside modal)
   - `Esc`: Cancel a running test (`SpeedTestRunner.cancel()`); also closes modals
   - `U`: Open the update modal (or report "up to date" / "check unavailable"). The modal auto-opens once per version; inside it `C` copies the upgrade command, `R` schedules one more reminder on the next launch, `Esc` closes, and `Enter` opens release notes only when `SHOW_RELEASE_NOTES`/`BLIP_RELEASE_NOTES` is enabled.
+  - `T`: Toggle Trends between Speed (`↓`/`↑`) and Latency & Jitter (`P`/`J`)
+  - `C`: Cycle color theme (`THEMES`)
   - `P`: Toggle Privacy Mode
   - `D`: Delete selected run from SQLite
   - `Q`: Quit application

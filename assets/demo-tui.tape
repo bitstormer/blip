@@ -9,26 +9,36 @@ Set FontSize 15
 Set Width 1240
 Set Height 720
 Set Padding 12
+Set Theme "Catppuccin Mocha"
 Set TypingSpeed 30ms
 Set PlaybackSpeed 2
 
-Sleep 400ms
-Type "python3 blip.py --privacy --db assets/demo.db"
+Hide
+Type "python3 blip.py --privacy --theme catppuccin --db assets/demo.db"
 Enter
-
-# Let the async network metadata fetch populate the header/profile boxes.
+# Let the TUI render and async network metadata populate before recording starts.
 Sleep 3s
+Show
 
-# Kick off a live speed test and let the ping/download/upload phases animate.
+Sleep 1.5s
+
+# Briefly showcase the Latency & Jitter trends toggle, then return to Speed Trends.
+Type "t"
+Sleep 1.5s
+Type "t"
+Sleep 1s
+
+# Kick off a live speed test and let the live braille waveform & phases animate.
 Type "r"
 Sleep 22s
 
-# Inspect a run in the detail modal, step through rows, then close and quit.
+# Inspect a run in the detail modal, step through rows, then close and exit cleanly.
 Enter
-Sleep 4s
+Sleep 3s
 Right
-Sleep 2s
+Sleep 1.5s
 Enter
 Sleep 700ms
+Hide
 Type "q"
-Sleep 500ms
+Sleep 300ms

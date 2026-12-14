@@ -9,12 +9,15 @@ Set FontSize 15
 Set Width 1240
 Set Height 620
 Set Padding 12
+Set Theme "Catppuccin Mocha"
 Set TypingSpeed 30ms
 Set PlaybackSpeed 2
 
-Sleep 400ms
-Type "python3 blip.py --run --privacy --no-save"
+Hide
+Type "python3 blip.py --run --privacy --no-save --theme catppuccin"
 Enter
+Sleep 400ms
+Show
 
 # Live ping -> download -> upload logging, then the BLIP SUMMARY box.
 Sleep 24s

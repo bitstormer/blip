@@ -88,7 +88,8 @@ The installer verifies the download, installs to `~/.local/bin`, and prints the 
 ## Features
 
 - **Zero external dependencies.** Built entirely on the Python 3 standard library: `curses`, `sqlite3`, `http.client`, `ssl`, `threading`, `json`, `textwrap`, and `argparse`.
-- **Real-time dashboard.** Watch latency, download, and upload update live with smooth progress bars, color-coded metric cards, and Unicode sparklines for recent runs.
+- **Real-time dashboard.** Watch latency, download, and upload update live with smooth progress bars, color-coded metric cards, and `btop`-style braille trends (live waveforms during tests, plus `[T]` for latency & jitter).
+- **Color themes.** Built-in presets (`default`, `catppuccin`, `dracula`, `tokyo-night`, `nord`, `gruvbox`, `solarized-dark`, `solarized-light`) via `--theme`, `BLIP_THEME`, `config.json`, or `[C]` in the TUI.
 - **Browsable history.** Inspect any past run in a detail modal, step between runs, or delete entries without leaving the terminal.
 - **Connection awareness.** Reports ISP and ASN, location, public and LAN IP, edge node, TLS version, physical interface, and active VPN.
 - **Resilient engine.** Uses `speed.cloudflare.com` and automatically falls back to alternative endpoints if Cloudflare blocks the request.
@@ -315,7 +316,8 @@ History queries return `total_runs`, `shown_runs`, aggregate `stats` (average an
 | `Enter` | Open run details modal (`Esc`, `Enter`, `Q`, or `C` to close; `←`/`→` or `↑`/`↓` to step runs) |
 | `Esc` | Cancel a running test (also closes a modal) |
 | `U` | Show the upgrade command when a newer release is available |
-| `C` | Copy the upgrade command to the clipboard (update popup) |
+| `T` | Toggle Trends box between Speed (`↓`/`↑`) and Latency & Jitter (`P`/`J`) |
+| `C` | Cycle color theme in main view; copy upgrade command in update popup |
 | `R` | Remind me about this release on the next launch (update popup) |
 | `P` | Toggle Privacy Mode |
 | `D` | Delete the selected run from SQLite history |
@@ -339,6 +341,7 @@ History queries return `total_runs`, `shown_runs`, aggregate `stats` (average an
 | `--no-save` | `False` | Do not save the CLI test result to SQLite history (CLI mode only) |
 | `--db PATH` | `~/.blip/history.db` | Custom path to the SQLite history database |
 | `--json` | `False` | Output the CLI test result as JSON (implies `--run`) |
+| `--theme NAME` | `default` | Color theme (`default`, `catppuccin`, `dracula`, `tokyo-night`, `nord`, `gruvbox`, `solarized-dark`, `solarized-light`) |
 | `--no-color` / `--color` | auto | Force ANSI colors off or on |
 | `--no-unicode` / `--unicode` | auto | Force ASCII or Unicode boxes, bars, and glyphs |
 
@@ -369,12 +372,12 @@ metadata, and exits non-zero if a check fails.
 
 Enable with `-p` / `--privacy`, or press `P` in the TUI. `blip` redacts sensitive metadata across every UI surface and CLI output:
 
-- **ISP:** `ISP Hidden` / `ISP Hidden (AS•••••)`
-- **Location:** `Location Hidden`
-- **Public IP & LAN IP:** `•••.•••.•••.•••`
-- **Interface:** keeps the media type (`Wi-Fi`, `Ethernet`), masks the device name as `(•••)`
-- **VPN:** `•••` when active, blank when inactive
-- **Edge node:** `••• (Location Hidden)`
+- **ISP:** `░░░░░░░░░░░░` / `░░░░░░░░░░░░ (AS░░░░░)`
+- **Location:** `░░░░░░░░░░░░`
+- **Public IP & LAN IP:** `░░░.░░░.░░░.░░░`
+- **Interface:** keeps the media type (`Wi-Fi`, `Ethernet`), masks the device name as `(░░░)`
+- **VPN:** `░░░` when active, blank when inactive
+- **Edge node:** `░░░ (░░░░░░░░░░)`
 
 ---
 
@@ -399,12 +402,13 @@ Optional defaults live in `~/.blip/config.json` (override the path with `BLIP_CO
   "color": true,
   "unicode": true,
   "db": "~/.blip/history.db",
-  "update_interval": "24h"
+  "update_interval": "24h",
+  "theme": "default"
 }
 ```
 
 - Precedence is **CLI flag > environment variable > config file > terminal auto-detection > built-in default**.
-- `size` must be `25`, `50`, or `100`; `update_interval` accepts seconds or `30s`/`15m`/`24h`/`7d`.
+- `size` must be `25`, `50`, or `100`; `update_interval` accepts seconds or `30s`/`15m`/`24h`/`7d`; `theme` must be one of the built-in theme names (also overridable with `BLIP_THEME`).
 - Unknown or invalid keys are reported on stderr and ignored, so a bad config never stops `blip` from running.
 - Omitting `unicode` lets `blip` auto-detect (`TERM=dumb` or a stdout encoding that cannot represent the block glyphs → ASCII). Set `unicode` to `true`/`false` to force a mode. `BLIP_NO_UNICODE=1` also forces ASCII.
 - `--no-privacy`, `--color`, and `--unicode` override config values for a single run.

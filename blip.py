@@ -18,7 +18,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-VERSION = "0.5.4"
+VERSION = "0.6.0"
 DB_PATH = Path.home() / ".blip" / "history.db"
 
 UNICODE_LOGO_DOTS = ("·", "▪", "■", "▪")
@@ -2491,7 +2491,7 @@ class BlipTUI(SpeedTestRunner):
             self.put(hist_y + hist_h - 2, margin + 2, detail, curses.color_pair(self.C_ACCENT), t_inner)
 
         # ── 6. Bottom Keybinding Bar ────────────────────────────────────────
-        if inner_w < 108:
+        if inner_w < 120:
             privacy_label = "Priv:ON" if privacy else "Privacy"
             keys = [
                 ("[R]", "Run", self.C_ACCENT),
