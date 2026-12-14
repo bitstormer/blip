@@ -313,14 +313,17 @@ def format_edge_node(colo_raw: object, privacy: bool = False) -> str:
     return display
 
 
-def _braille_level(val: float | None, scale: float) -> int:
+def _braille_level(val: float | None, scale: float, floor: float = 0.0) -> int:
     """Map a sample value to a 0..4 braille column dot height."""
     if val is None or val <= 0:
         return 0
+    if floor > 0.0 and scale > floor:
+        ratio = max(0.0, min(1.0, (val - floor) / (scale - floor)))
+        return 1 + min(3, int(round(ratio * 3)))
     return min(4, max(1, int(round((val / scale) * 4))))
 
 
-def render_sparkline(vals: list[float], peak: float | None = None) -> str:
+def render_sparkline(vals: list[float], peak: float | None = None, floor: float = 0.0) -> str:
     """Render values as a btop-style 2-samples-per-cell braille graph (or ASCII fallback)."""
     if not vals:
         return ""
@@ -328,12 +331,17 @@ def render_sparkline(vals: list[float], peak: float | None = None) -> str:
     if scale <= 0:
         scale = 1.0
     if not USE_UNICODE:
+        if floor > 0.0 and scale > floor:
+            return "".join(
+                ASCII_SPARK_BARS[min(7, max(0, int(round(((v - floor) / (scale - floor)) * 7))))]
+                for v in vals
+            )
         return "".join(ASCII_SPARK_BARS[min(7, max(0, int(round((v / scale) * 7))))] for v in vals)
     padded: list[float | None] = ([None] if len(vals) % 2 else []) + list(vals)
     chars: list[str] = []
     for idx in range(0, len(padded), 2):
-        left = _BRAILLE_LEFT[_braille_level(padded[idx], scale)]
-        right = _BRAILLE_RIGHT[_braille_level(padded[idx + 1], scale)]
+        left = _BRAILLE_LEFT[_braille_level(padded[idx], scale, floor=floor)]
+        right = _BRAILLE_RIGHT[_braille_level(padded[idx + 1], scale, floor=floor)]
         chars.append(chr(0x2800 | left | right))
     return "".join(chars)
 
@@ -1681,6 +1689,7 @@ class BlipTUI(SpeedTestRunner):
             sel_cell: int = -1,
             pad_left: int = 0,
             empty_msg: str = "",
+            relative: bool = False,
         ) -> None:
             self.put(row_y, x + 2, f"{label} ", curses.color_pair(color_id) | curses.A_BOLD, 2)
             if not vals and empty_msg:
@@ -1688,7 +1697,8 @@ class BlipTUI(SpeedTestRunner):
                 return
             peak = max(vals) if vals else 1.0
             scale = peak if peak > 0 else 1.0
-            chars = render_sparkline(vals, scale)
+            floor = min(vals) if (relative and vals and peak > min(vals)) else 0.0
+            chars = render_sparkline(vals, scale, floor=floor)
             for idx, ch in enumerate(chars):
                 is_sel = idx == sel_cell
                 attr = curses.color_pair(color_id) | (curses.A_BOLD | curses.A_REVERSE if is_sel else 0)
@@ -1739,7 +1749,9 @@ class BlipTUI(SpeedTestRunner):
         if trend_mode == "ping":
             pings = [float(r[2]) for r in recent]
             jitters = [0.0 if i == 0 else abs(pings[i] - pings[i - 1]) for i in range(len(pings))]
-            draw_spark_row(y + 1, "P", pings, self.C_WARN, sel_cell=sel_cell_idx, pad_left=pad_left)
+            draw_spark_row(
+                y + 1, "P", pings, self.C_WARN, sel_cell=sel_cell_idx, pad_left=pad_left, relative=True
+            )
             draw_spark_row(y + 2, "J", jitters, self.C_ACCENT, sel_cell=sel_cell_idx, pad_left=pad_left)
         else:
             draw_spark_row(

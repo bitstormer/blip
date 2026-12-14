@@ -56,6 +56,8 @@ class UnicodeModeTest(unittest.TestCase):
         self.assertEqual(blip.render_sparkline([100.0, 100.0, 100.0], peak=100.0), "⢸⣿")
         # Positive tiny values still show at least 1 dot; zero shows none.
         self.assertEqual(blip.render_sparkline([0.0, 1.0], peak=100.0), "⢀")
+        # Relative floor scaling reveals tight variations (e.g. 18ms..22ms ping).
+        self.assertEqual(blip.render_sparkline([18.0, 22.0], peak=22.0, floor=18.0), "⣸")
 
     def test_ascii_sparkline(self) -> None:
         blip.set_unicode(False)
