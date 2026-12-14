@@ -147,6 +147,20 @@ class ResolveSettingsTest(unittest.TestCase):
         self.assertTrue(blip.resolve_settings(namespace(), config)["no_color"])
         self.assertFalse(blip.resolve_settings(namespace(no_color=False), config)["no_color"])
 
+    def test_theme_precedence_and_validation(self) -> None:
+        self.assertEqual(blip.resolve_settings(namespace(), {})["theme"], "default")
+        self.assertEqual(blip.resolve_settings(namespace(), {"theme": "dracula"})["theme"], "dracula")
+        with mock.patch.dict(os.environ, {"BLIP_THEME": "nord"}):
+            self.assertEqual(blip.resolve_settings(namespace(), {"theme": "dracula"})["theme"], "nord")
+            self.assertEqual(blip.resolve_settings(namespace(theme="catppuccin"), {"theme": "dracula"})["theme"], "catppuccin")
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Path(tmp) / "config.json"
+            cfg.write_text('{"theme": "not-a-theme"}', encoding="utf-8")
+            settings, issues = blip.load_config(cfg)
+            self.assertEqual(settings, {})
+            self.assertEqual(len(issues), 1)
+            self.assertIn("theme", issues[0])
+
 
 if __name__ == "__main__":
     unittest.main()

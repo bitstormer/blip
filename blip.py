@@ -113,8 +113,8 @@ _ASCII_TRANSLATION = str.maketrans(
     }
 )
 
-_ASCII_GLYPHS = {"heart": "<3", "lock": "[LOCK]"}
-_UNICODE_GLYPHS = {"heart": "♥", "lock": "🔒"}
+_ASCII_GLYPHS = {"heart": "<3", "lock": "[LOCK]", "theme": "[THEME]"}
+_UNICODE_GLYPHS = {"heart": "♥", "lock": "🔒", "theme": "🎨"}
 
 
 def set_unicode(enabled: bool) -> None:
@@ -893,7 +893,52 @@ def remember_update_prompt(
 
 CONFIG_PATH = Path.home() / ".blip" / "config.json"
 CONFIG_ENV = "BLIP_CONFIG"
-CONFIG_KEYS = ("size", "privacy", "color", "unicode", "db", "update_interval")
+CONFIG_KEYS = ("size", "privacy", "color", "unicode", "db", "update_interval", "theme")
+THEME_ENV = "BLIP_THEME"
+THEMES: dict[str, dict[str, int]] = {
+    "default": {
+        "accent": 39, "down": 42, "up": 141, "warn": 214, "muted": 244,
+        "select_fg": 255, "select_bg": 237, "white": 255,
+    },
+    "catppuccin": {
+        "accent": 117, "down": 114, "up": 183, "warn": 216, "muted": 245,
+        "select_fg": 255, "select_bg": 238, "white": 255,
+    },
+    "dracula": {
+        "accent": 117, "down": 84, "up": 141, "warn": 215, "muted": 103,
+        "select_fg": 255, "select_bg": 238, "white": 255,
+    },
+    "tokyo-night": {
+        "accent": 111, "down": 114, "up": 176, "warn": 215, "muted": 244,
+        "select_fg": 255, "select_bg": 237, "white": 254,
+    },
+    "nord": {
+        "accent": 110, "down": 108, "up": 139, "warn": 222, "muted": 244,
+        "select_fg": 255, "select_bg": 238, "white": 255,
+    },
+    "gruvbox": {
+        "accent": 108, "down": 142, "up": 175, "warn": 214, "muted": 245,
+        "select_fg": 230, "select_bg": 239, "white": 223,
+    },
+    "solarized-dark": {
+        "accent": 33, "down": 64, "up": 61, "warn": 136, "muted": 242,
+        "select_fg": 254, "select_bg": 236, "white": 247,
+    },
+    "solarized-light": {
+        "accent": 33, "down": 64, "up": 61, "warn": 166, "muted": 245,
+        "select_fg": 235, "select_bg": 254, "white": 238,
+    },
+}
+THEME_ORDER = tuple(THEMES.keys())
+ACTIVE_THEME = "default"
+
+
+def set_theme(name: str) -> str:
+    """Set the active color theme globally, returning the normalized theme name."""
+    global ACTIVE_THEME
+    norm = str(name or "default").strip().lower()
+    ACTIVE_THEME = norm if norm in THEMES else "default"
+    return ACTIVE_THEME
 
 
 def config_path() -> Path:
@@ -951,6 +996,11 @@ def load_config(path: Path | None = None) -> tuple[dict, list[str]]:
                 settings[key] = value.strip().lower()
             else:
                 issues.append("update_interval must be seconds or 30s/15m/24h/7d")
+        elif key == "theme":
+            if isinstance(value, str) and value.strip().lower() in THEMES:
+                settings[key] = value.strip().lower()
+            else:
+                issues.append(f"theme must be one of {', '.join(THEME_ORDER)}")
     return settings, issues
 
 
@@ -964,12 +1014,24 @@ def resolve_settings(args: argparse.Namespace, config: dict) -> dict:
         use_unicode = bool(config["unicode"])
     else:
         use_unicode = terminal_supports_unicode()
+    env_theme = os.environ.get(THEME_ENV, "").strip().lower()
+    arg_theme = getattr(args, "theme", None)
+    if arg_theme is not None:
+        norm_theme = str(arg_theme).strip().lower()
+        theme = norm_theme if norm_theme in THEMES else "default"
+    elif env_theme in THEMES:
+        theme = env_theme
+    elif "theme" in config:
+        theme = str(config["theme"])
+    else:
+        theme = "default"
     return {
         "size": args.size if args.size is not None else config.get("size", 25),
         "db": args.db if args.db is not None else Path(config.get("db", str(DB_PATH))).expanduser(),
         "privacy": args.privacy if args.privacy is not None else config.get("privacy", False),
         "no_color": args.no_color if args.no_color is not None else not config.get("color", True),
         "unicode": use_unicode,
+        "theme": theme,
     }
 
 
@@ -1478,6 +1540,7 @@ class BlipTUI(SpeedTestRunner):
         privacy_mode: bool = False,
         db_path: Path = DB_PATH,
         check_updates: bool = True,
+        theme: str = "default",
     ) -> None:
         super().__init__()
         self.stdscr = stdscr
@@ -1489,6 +1552,7 @@ class BlipTUI(SpeedTestRunner):
         self.is_testing = False
         self.privacy_mode = privacy_mode
         self.trend_mode = "speed"  # speed | ping
+        self.theme_name = theme if theme in THEMES else "default"
         self.detail_modal_open = False
         self.update_modal_open = False
         self.update_prompted = False
@@ -1519,13 +1583,14 @@ class BlipTUI(SpeedTestRunner):
         curses.curs_set(0)
         curses.use_default_colors()
         if curses.COLORS >= 256:
-            curses.init_pair(self.C_ACCENT, 39, -1)
-            curses.init_pair(self.C_DOWN, 42, -1)
-            curses.init_pair(self.C_UP, 141, -1)
-            curses.init_pair(self.C_WARN, 214, -1)
-            curses.init_pair(self.C_MUTED, 244, -1)
-            curses.init_pair(self.C_SELECT, 255, 237)
-            curses.init_pair(self.C_WHITE, 255, -1)
+            palette = THEMES.get(self.theme_name, THEMES["default"])
+            curses.init_pair(self.C_ACCENT, palette["accent"], -1)
+            curses.init_pair(self.C_DOWN, palette["down"], -1)
+            curses.init_pair(self.C_UP, palette["up"], -1)
+            curses.init_pair(self.C_WARN, palette["warn"], -1)
+            curses.init_pair(self.C_MUTED, palette["muted"], -1)
+            curses.init_pair(self.C_SELECT, palette["select_fg"], palette["select_bg"])
+            curses.init_pair(self.C_WHITE, palette["white"], -1)
         else:
             curses.init_pair(self.C_ACCENT, curses.COLOR_CYAN, -1)
             curses.init_pair(self.C_DOWN, curses.COLOR_GREEN, -1)
@@ -2161,6 +2226,7 @@ class BlipTUI(SpeedTestRunner):
         meta_max_w = (trends_x - meta_x - 2) if show_header_trends else (max_x - margin - meta_x)
 
         version_txt = f"v{VERSION}"
+        theme_badge = f"{g('theme')} {self.theme_name}"
         if privacy:
             privacy_banner = f"{g('lock')} PRIVACY MODE ACTIVE"
             self.put(1, meta_x, privacy_banner, curses.color_pair(self.C_WARN) | curses.A_BOLD, meta_max_w)
@@ -2170,6 +2236,11 @@ class BlipTUI(SpeedTestRunner):
                 self.put(1, meta_x + ver_offset, f"• {version_txt}", curses.color_pair(self.C_MUTED), rem_meta_w)
         else:
             self.put(1, meta_x, version_txt, curses.color_pair(self.C_MUTED), meta_max_w)
+            theme_offset = len(version_txt) + 2
+            rem_meta_w = meta_max_w - theme_offset - 1
+            if rem_meta_w >= len(theme_badge) + 2:
+                self.put(1, meta_x + theme_offset, "• ", curses.color_pair(self.C_MUTED), rem_meta_w)
+                self.put(1, meta_x + theme_offset + 2, theme_badge, curses.color_pair(self.C_ACCENT), rem_meta_w - 2)
         self.put(2, meta_x, "bandwidth & latency monitor", curses.color_pair(self.C_MUTED), meta_max_w)
         self.put(3, meta_x, f"Interface: {disp_iface}", curses.color_pair(self.C_ACCENT), meta_max_w)
         self.put(4, meta_x, f"VPN      : {disp_vpn}", curses.color_pair(self.C_ACCENT), meta_max_w)
@@ -2441,6 +2512,8 @@ class BlipTUI(SpeedTestRunner):
             ]
         if show_header_trends:
             keys.append(("[T]", "Ping" if trend_mode == "ping" else "Trend", self.C_WARN if trend_mode == "ping" else self.C_ACCENT))
+        if inner_w >= 94:
+            keys.append(("[C]", "Theme", self.C_ACCENT))
         keys.append(("[Q]", "Quit", self.C_ACCENT))
         kx = margin
         for key_cap, desc, k_col in keys:
@@ -2528,6 +2601,14 @@ class BlipTUI(SpeedTestRunner):
                     if not self.is_testing:
                         mode_lbl = "Latency & Jitter" if self.trend_mode == "ping" else "Download & Upload"
                         self.status = f"Trends view: {mode_lbl}"
+            elif key in (ord("c"), ord("C")):
+                idx = THEME_ORDER.index(self.theme_name) if self.theme_name in THEME_ORDER else 0
+                self.theme_name = THEME_ORDER[(idx + 1) % len(THEME_ORDER)]
+                set_theme(self.theme_name)
+                self._setup_colors()
+                with self.state_lock:
+                    if not self.is_testing:
+                        self.status = f"Theme: {self.theme_name}"
             elif key in (ord("u"), ord("U")):
                 with self.state_lock:
                     info = self.update_info
@@ -2581,8 +2662,14 @@ class CliPrinter:
         text = to_ascii(text)
         if not self.use_color or not tokens:
             return text
-        prefix = "".join(self.CODES.get(t, "") for t in tokens)
-        return f"{prefix}{text}{self.CODES['reset']}"
+        palette = THEMES.get(ACTIVE_THEME, THEMES["default"])
+        parts: list[str] = []
+        for token in tokens:
+            if token in palette:
+                parts.append(f"\033[38;5;{palette[token]}m")
+            elif token in self.CODES:
+                parts.append(self.CODES[token])
+        return f"{''.join(parts)}{text}{self.CODES['reset']}"
 
     def ts(self) -> str:
         return self.style(f"[{datetime.now().strftime('%H:%M:%S')}]", "muted")
@@ -3395,6 +3482,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Output CLI test result as JSON (implies --run)",
     )
     parser.add_argument(
+        "--theme",
+        choices=THEME_ORDER,
+        default=None,
+        help=f"Color theme ({', '.join(THEME_ORDER)})",
+    )
+    parser.add_argument(
         "--no-color",
         action="store_true",
         dest="no_color",
@@ -3439,6 +3532,8 @@ def main() -> None:
     db_path = settings["db"]
     privacy = settings["privacy"]
     no_color = settings["no_color"]
+    theme = settings["theme"]
+    set_theme(theme)
     set_unicode(settings["unicode"])
 
     size_map = {25: 0, 50: 1, 100: 2}
@@ -3493,6 +3588,7 @@ def main() -> None:
             privacy_mode=privacy,
             db_path=db_path,
             check_updates=not args.no_update_check,
+            theme=theme,
         ).loop()
     )
 

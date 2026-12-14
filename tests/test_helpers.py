@@ -183,5 +183,26 @@ class InterfaceTest(unittest.TestCase):
         self.assertEqual(blip.split_legacy_iface_vpn("", ""), ("Unknown", ""))
 
 
+class ThemeTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self._saved = blip.ACTIVE_THEME
+
+    def tearDown(self) -> None:
+        blip.set_theme(self._saved)
+
+    def test_all_themes_have_required_slots(self) -> None:
+        required = {"accent", "down", "up", "warn", "muted", "select_fg", "select_bg", "white"}
+        for name, palette in blip.THEMES.items():
+            self.assertEqual(set(palette.keys()), required, name)
+
+    def test_set_theme_and_cli_printer_colors(self) -> None:
+        self.assertEqual(blip.set_theme("Dracula"), "dracula")
+        self.assertEqual(blip.set_theme("unknown-theme"), "default")
+        blip.set_theme("catppuccin")
+        printer = blip.CliPrinter(use_color=True, is_tty=True)
+        styled = printer.style("ok", "down")
+        self.assertIn(f"\033[38;5;{blip.THEMES['catppuccin']['down']}m", styled)
+
+
 if __name__ == "__main__":
     unittest.main()
