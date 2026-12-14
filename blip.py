@@ -2096,43 +2096,59 @@ class BlipTUI(SpeedTestRunner):
             curses.update_lines_cols()
         self.stdscr.clear()
 
+    def _draw_too_small(self, max_y: int, max_x: int, min_w: int, min_h: int) -> None:
+        """Render a btop-style centered terminal-too-small warning using active theme colors."""
+        if max_y < 7 or max_x < 34:
+            compact = f"Terminal too small: {max_x}x{max_y} (min {min_w}x{min_h})"
+            self.put(
+                max(0, max_y // 2),
+                max(0, (max_x - len(compact)) // 2),
+                compact,
+                curses.color_pair(self.C_WARN) | curses.A_BOLD,
+            )
+            return
+
+        cy = (max_y - 5) // 2
+        title = "Terminal size too small:"
+        self.put(cy, max(0, (max_x - len(title)) // 2), title, curses.color_pair(self.C_WARN) | curses.A_BOLD)
+
+        cur_parts = [
+            ("Width = ", self.C_WHITE, False),
+            (str(max_x), self.C_DOWN if max_x >= min_w else self.C_WARN, True),
+            ("  Height = ", self.C_WHITE, False),
+            (str(max_y), self.C_DOWN if max_y >= min_h else self.C_WARN, True),
+        ]
+        cur_w = sum(len(t) for t, _, _ in cur_parts)
+        cx = max(0, (max_x - cur_w) // 2)
+        for txt, col, bold in cur_parts:
+            self.put(cy + 1, cx, txt, curses.color_pair(col) | (curses.A_BOLD if bold else 0))
+            cx += len(txt)
+
+        needed = "Needed for current config:"
+        self.put(cy + 2, max(0, (max_x - len(needed)) // 2), needed, curses.color_pair(self.C_MUTED))
+
+        req_parts = [
+            ("Width = ", self.C_MUTED, False),
+            (str(min_w), self.C_ACCENT, True),
+            ("  Height = ", self.C_MUTED, False),
+            (str(min_h), self.C_ACCENT, True),
+        ]
+        req_w = sum(len(t) for t, _, _ in req_parts)
+        rx = max(0, (max_x - req_w) // 2)
+        for txt, col, bold in req_parts:
+            self.put(cy + 3, rx, txt, curses.color_pair(col) | (curses.A_BOLD if bold else 0))
+            rx += len(txt)
+
+        hint = "Press [q] to quit"
+        self.put(cy + 4, max(0, (max_x - len(hint)) // 2), hint, curses.color_pair(self.C_MUTED))
+
     def draw(self) -> None:
         self.stdscr.erase()
         max_y, max_x = self.stdscr.getmaxyx()
 
         min_w, min_h = 82, 27
         if max_y < min_h or max_x < min_w:
-            if max_y < 4:
-                compact = f"Terminal too small: {max_x}x{max_y} (min {min_w}x{min_h})"
-                self.put(
-                    0,
-                    max(0, (max_x - len(compact)) // 2),
-                    compact,
-                    curses.color_pair(self.C_WARN) | curses.A_BOLD,
-                )
-            else:
-                title = "Terminal window too small"
-                cur_line = f"Current : {max_x}x{max_y}"
-                req_line = f"Minimum : {min_w}x{min_h}"
-                cy = (max_y - 3) // 2
-                self.put(
-                    cy,
-                    max(1, (max_x - len(title)) // 2),
-                    title,
-                    curses.color_pair(self.C_WARN) | curses.A_BOLD,
-                )
-                self.put(
-                    cy + 1,
-                    max(1, (max_x - len(cur_line)) // 2),
-                    cur_line,
-                    curses.color_pair(self.C_WHITE) | curses.A_BOLD,
-                )
-                self.put(
-                    cy + 2,
-                    max(1, (max_x - len(req_line)) // 2),
-                    req_line,
-                    curses.color_pair(self.C_MUTED),
-                )
+            self._draw_too_small(max_y, max_x, min_w, min_h)
             self.stdscr.refresh()
             return
 

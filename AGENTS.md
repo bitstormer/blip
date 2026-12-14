@@ -51,11 +51,13 @@
 All box borders use rounded Unicode box-drawing characters (`╭─╮│╰─╯`) via `draw_box()`.
 
 1. **Terminal Dimension Guard (`min_w = 82`, `min_h = 27`):**
-   - If `max_x < 82` or `max_y < 27`, render a `top`/`htop`-style centered readout:
-     - `Terminal window too small` (`C_WARN | A_BOLD`)
-     - `Current : {max_x}x{max_y}` (`C_WHITE | A_BOLD`)
-     - `Minimum : 82x27` (`C_MUTED`)
-   - If `max_y < 4` (e.g., extreme `tmux` split), fall back to a single centered line: `Terminal too small: {max_x}x{max_y} (min 82x27)`.
+   - If `max_x < 82` or `max_y < 27`, render a `btop`-style centered readout:
+     - `Terminal size too small:` (`C_WARN | A_BOLD`)
+     - `Width = {max_x}  Height = {max_y}` (dimensions colored `C_DOWN | A_BOLD` when >= minimum, `C_WARN | A_BOLD` when below)
+     - `Needed for current config:` (`C_MUTED`)
+     - `Width = 82  Height = 27` (`C_ACCENT | A_BOLD`)
+     - `Press [q] to quit` (`C_MUTED`)
+   - If `max_y < 7` or `max_x < 34` (e.g., extreme `tmux` split), fall back to a single centered line: `Terminal too small: {max_x}x{max_y} (min 82x27)`.
    - Drain burst `curses.KEY_RESIZE` events in `_handle_resize()` and call `curses.update_lines_cols()` to prevent `tmux` pane-zoom artifacts.
 2. **Header (`y=1..6`):**
    - Left: 5-row logo + row 6 signature.
