@@ -138,7 +138,7 @@ class ColoTest(unittest.TestCase):
         self.assertEqual(blip.parse_colo_info(None), ("--", "Detecting..."))
 
     def test_privacy_formatting(self) -> None:
-        self.assertEqual(blip.format_edge_node("BLR", privacy=True), "••• (Location Hidden)")
+        self.assertEqual(blip.format_edge_node("BLR", privacy=True), "░░░ (░░░░░░░░░░)")
         self.assertEqual(blip.format_edge_node("BLR"), "BLR (Bengaluru, IN)")
 
 

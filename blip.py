@@ -18,7 +18,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-VERSION = "0.5.3"
+VERSION = "0.5.4"
 DB_PATH = Path.home() / ".blip" / "history.db"
 
 UNICODE_LOGO_DOTS = ("·", "▪", "■", "▪")
@@ -308,7 +308,7 @@ def parse_colo_info(colo_raw: object) -> tuple[str, str]:
 def format_edge_node(colo_raw: object, privacy: bool = False) -> str:
     """Formats edge node info and respects Privacy Mode."""
     if privacy:
-        return "••• (Location Hidden)"
+        return "░░░ (░░░░░░░░░░)"
     _, display = parse_colo_info(colo_raw)
     return display
 
@@ -1813,11 +1813,11 @@ class BlipTUI(SpeedTestRunner):
         )
 
         clean_iface, clean_vpn = self._split_legacy_iface_vpn(r_iface, r_vpn)
-        disp_isp = "ISP Hidden" if privacy else str(r_isp or "Unknown")
-        disp_loc = "Location Hidden" if privacy else str(r_loc or "Unknown")
-        disp_ip = "•••.•••.•••.•••" if privacy else (str(r_ip) if r_ip else "Unavailable")
-        disp_iface = (clean_iface.split(" (", 1)[0] + " (•••)") if (privacy and " (" in clean_iface) else clean_iface
-        disp_vpn = ("•••" if privacy else clean_vpn) if clean_vpn else ""
+        disp_isp = "░░░░░░░░░░░░" if privacy else str(r_isp or "Unknown")
+        disp_loc = "░░░░░░░░░░░░" if privacy else str(r_loc or "Unknown")
+        disp_ip = "░░░.░░░.░░░.░░░" if privacy else (str(r_ip) if r_ip else "Unavailable")
+        disp_iface = (clean_iface.split(" (", 1)[0] + " (░░░)") if (privacy and " (" in clean_iface) else clean_iface
+        disp_vpn = ("░░░" if privacy else clean_vpn) if clean_vpn else ""
         disp_edge = format_edge_node(r_edge, privacy=privacy)
 
         fields = [
@@ -2109,13 +2109,13 @@ class BlipTUI(SpeedTestRunner):
 
         # Apply Privacy Mode redactions
         if privacy:
-            disp_isp = "ISP Hidden (AS•••••)" if asn else "ISP Hidden"
-            disp_loc = "Location Hidden"
-            disp_ip = "•••.•••.•••.•••"
-            disp_lan = "•••.•••.•••.•••"
-            disp_iface = f"{iface_type} (•••)"
-            disp_vpn = "•••" if vpn_name else ""
-            disp_node = "••• (Location Hidden)"
+            disp_isp = "░░░░░░░░░░░░ (AS░░░░░)" if asn else "░░░░░░░░░░░░"
+            disp_loc = "░░░░░░░░░░░░"
+            disp_ip = "░░░.░░░.░░░.░░░"
+            disp_lan = "░░░.░░░.░░░.░░░"
+            disp_iface = f"{iface_type} (░░░)"
+            disp_vpn = "░░░" if vpn_name else ""
+            disp_node = "░░░ (░░░░░░░░░░)"
         else:
             disp_isp = f"{isp} ({asn})" if (asn and asn not in str(isp)) else str(isp)
             disp_loc = str(location)
@@ -2362,9 +2362,9 @@ class BlipTUI(SpeedTestRunner):
             r_id, tested_at, ping, down, up, r_isp, r_loc, _, r_iface, r_vpn, r_d_mb, r_u_mb, _ = rows[idx]
             clean_iface, clean_vpn = self._split_legacy_iface_vpn(r_iface, r_vpn)
             if privacy:
-                row_isp_loc = "ISP Hidden (Location Hidden)"
+                row_isp_loc = "░░░░░░░░░░ (░░░░░░░░)"
                 row_iface = clean_iface.split(" (", 1)[0] if " (" in clean_iface else clean_iface
-                row_vpn = "•••" if clean_vpn else ""
+                row_vpn = "░░░" if clean_vpn else ""
             else:
                 row_isp_loc = f"{r_isp} ({r_loc})"
                 row_iface = clean_iface
@@ -2404,11 +2404,11 @@ class BlipTUI(SpeedTestRunner):
         if rows and hist_h >= 6:
             sel = rows[selected_idx]
             sel_iface, sel_vpn = self._split_legacy_iface_vpn(sel[8], sel[9])
-            edge_short = "•••" if privacy else format_edge_node(sel[12], privacy=False)
+            edge_short = "░░░" if privacy else format_edge_node(sel[12], privacy=False)
             if privacy:
-                vpn_part = "  •  VPN: •••" if sel_vpn else ""
+                vpn_part = "  •  VPN: ░░░" if sel_vpn else ""
                 detail = (
-                    f"Selected #{sel[0]}: ISP Hidden  •  Edge: {edge_short}  •  "
+                    f"Selected #{sel[0]}: ░░░░░░░░░░░░  •  Edge: {edge_short}  •  "
                     f"Interface: {sel_iface.split(' (', 1)[0]}{vpn_part}"
                 )
             else:
@@ -2619,13 +2619,13 @@ def _format_profile_fields(runner: SpeedTestRunner, privacy: bool) -> dict[str, 
 
     if privacy:
         return {
-            "isp": "ISP Hidden (AS•••••)" if asn else "ISP Hidden",
-            "location": "Location Hidden",
-            "ip": "•••.•••.•••.•••",
-            "lan_ip": "•••.•••.•••.•••",
-            "iface": f"{iface_type} (•••)",
-            "vpn": "•••" if vpn_name else "",
-            "edge": "••• (Location Hidden)",
+            "isp": "░░░░░░░░░░░░ (AS░░░░░)" if asn else "░░░░░░░░░░░░",
+            "location": "░░░░░░░░░░░░",
+            "ip": "░░░.░░░.░░░.░░░",
+            "lan_ip": "░░░.░░░.░░░.░░░",
+            "iface": f"{iface_type} (░░░)",
+            "vpn": "░░░" if vpn_name else "",
+            "edge": "░░░ (░░░░░░░░░░)",
             "server": edge_server,
             "protocol": f"HTTP/1.1  •  {tls_ver}",
         }
@@ -3167,12 +3167,12 @@ def run_cli_history(
         r_id, tested_at, ping_ms, down_mbps, up_mbps, r_isp, r_loc, r_ip, r_iface, r_vpn, r_dmb, r_umb, r_edge = row
         clean_iface, clean_vpn = split_legacy_iface_vpn(r_iface, r_vpn)
         if privacy:
-            disp_isp = "ISP Hidden"
-            disp_loc = "Location Hidden"
-            disp_ip = "•••.•••.•••.•••"
-            disp_iface = (clean_iface.split(" (", 1)[0] + " (•••)") if " (" in clean_iface else clean_iface
-            disp_vpn = "•••" if clean_vpn else ""
-            disp_edge = "••• (Location Hidden)"
+            disp_isp = "░░░░░░░░░░░░"
+            disp_loc = "░░░░░░░░░░░░"
+            disp_ip = "░░░.░░░.░░░.░░░"
+            disp_iface = (clean_iface.split(" (", 1)[0] + " (░░░)") if " (" in clean_iface else clean_iface
+            disp_vpn = "░░░" if clean_vpn else ""
+            disp_edge = "░░░ (░░░░░░░░░░)"
         else:
             disp_isp = str(r_isp or "Unknown")
             disp_loc = str(r_loc or "Unknown")

@@ -174,12 +174,12 @@ All box borders use rounded Unicode box-drawing characters (`╭─╮│╰─�
 
 ## 5. Privacy Mode & Keybindings
 - **Privacy Mode (`[P]`):** Must redact PII across **all** surfaces (header boxes, history table, selected-run footer, and detail modal):
-  - ISP → `ISP Hidden` / `ISP Hidden (AS•••••)`
-  - Location → `Location Hidden`
-  - Public IP & LAN IP → `•••.•••.•••.•••`
-  - Interface → Keep media type (`Wi-Fi`, `Ethernet`), mask device name as `(•••)`
-  - VPN → `•••` (only if a VPN was active; otherwise remain blank)
-  - Edge Node → `••• (Location Hidden)`
+  - ISP → `░░░░░░░░░░░░` / `░░░░░░░░░░░░ (AS░░░░░)`
+  - Location → `░░░░░░░░░░░░`
+  - Public IP & LAN IP → `░░░.░░░.░░░.░░░`
+  - Interface → Keep media type (`Wi-Fi`, `Ethernet`), mask device name as `(░░░)`
+  - VPN → `░░░` (only if a VPN was active; otherwise remain blank)
+  - Edge Node → `░░░ (░░░░░░░░░░)`
 - **Keybindings:**
   - `R`: Start speed test (ignored if already running)
   - `S`: Cycle payload size (`25 MB` → `50 MB` → `100 MB`)
