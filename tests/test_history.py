@@ -80,6 +80,39 @@ class HistoryStoreTest(unittest.TestCase):
             finally:
                 store.conn.close()
 
+    def test_tui_worker_saves_and_reloads_latest_on_top(self) -> None:
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "tui.db"
+            store = blip.HistoryStore(path)
+            try:
+                store.save(20.0, 50.0, 20.0, "Old ISP", "Old, CC", "1.1.1.1", "en0", "", 25.0, 10.0, "BOM")
+                app = blip.BlipTUI.__new__(blip.BlipTUI)
+                blip.SpeedTestRunner.__init__(app)
+                app.store = store
+                app.rows = store.fetch_all()
+                app.selected_idx = 0
+                app.scroll_offset = 0
+                app.is_testing = True
+                app.detail_modal_open = False
+                app.size_preset_idx = 0
+
+                with (
+                    mock.patch.object(app, "_fetch_network_meta"),
+                    mock.patch.object(app, "_run_cloudflare_test", return_value=(12.3, 250.0, 80.0, 25.0, 10.0)),
+                ):
+                    app.run_speed_test_worker()
+
+                self.assertEqual(app.phase, "done")
+                self.assertFalse(app.is_testing)
+                self.assertEqual(app.rows[0][0], 2)
+                self.assertEqual(app.rows[0][3], 250.0)
+                self.assertEqual(app.selected_idx, 0)
+                self.assertIn(str(path), app.status)
+            finally:
+                store.conn.close()
+
 
 if __name__ == "__main__":
     unittest.main()

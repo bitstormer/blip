@@ -378,6 +378,7 @@ class HistoryStore:
 
     def __init__(self, db_path: Path = DB_PATH) -> None:
         db_path.parent.mkdir(parents=True, exist_ok=True)
+        self.db_path = db_path
         self.lock = threading.Lock()
         self.conn = sqlite3.connect(db_path, check_same_thread=False)
         self._init_and_migrate()
@@ -1593,7 +1594,12 @@ class BlipTUI(SpeedTestRunner):
                 self.last_up_mb = up_mb
                 self.progress = 1.0
                 self.phase = "done"
-                self.status = f"Complete ({down_mb:.0f} MB ↓ / {up_mb:.0f} MB ↑) — Saved to ~/.blip/history.db"
+                db_path = self.store.db_path
+                try:
+                    db_display = f"~/{db_path.relative_to(Path.home())}"
+                except ValueError:
+                    db_display = str(db_path)
+                self.status = f"Complete ({down_mb:.0f} MB ↓ / {up_mb:.0f} MB ↑) — Saved to {db_display}"
                 self.reload_history()
                 self.selected_idx = 0
                 self.scroll_offset = 0
@@ -2088,6 +2094,7 @@ class BlipTUI(SpeedTestRunner):
                 self.lan_ip,
             )
             rows = list(self.rows)
+            selected_idx = min(self.selected_idx, len(rows) - 1) if rows else 0
             trend_mode = self.trend_mode
             live_down = list(self.live_down_samples)
             live_up = list(self.live_up_samples)
@@ -2163,7 +2170,7 @@ class BlipTUI(SpeedTestRunner):
                 self.put(1, meta_x + ver_offset, f"• {version_txt}", curses.color_pair(self.C_MUTED), rem_meta_w)
         else:
             self.put(1, meta_x, version_txt, curses.color_pair(self.C_MUTED), meta_max_w)
-        self.put(2, meta_x, "terminal bandwidth & latency monitor", curses.color_pair(self.C_MUTED), meta_max_w)
+        self.put(2, meta_x, "bandwidth & latency monitor", curses.color_pair(self.C_MUTED), meta_max_w)
         self.put(3, meta_x, f"Interface: {disp_iface}", curses.color_pair(self.C_ACCENT), meta_max_w)
         self.put(4, meta_x, f"VPN      : {disp_vpn}", curses.color_pair(self.C_ACCENT), meta_max_w)
         payload_txt = f"Payload  : {down_bytes // 1_000_000} MB ↓ / {up_bytes // 1_000_000} MB ↑"
@@ -2175,7 +2182,7 @@ class BlipTUI(SpeedTestRunner):
                 trends_x,
                 trends_w,
                 rows,
-                self.selected_idx,
+                selected_idx,
                 trend_mode=trend_mode,
                 is_testing=is_testing,
                 live_down=live_down,
@@ -2303,7 +2310,7 @@ class BlipTUI(SpeedTestRunner):
             best_d = max(r[3] for r in rows)
             stats = (
                 f"Runs: {len(rows)}  │  Avg ↓ {avg_d:.1f} Mbps  │  "
-                f"Avg ↑ {avg_u:.1f} Mbps  │  Peak ↓ {best_d:.1f} Mbps  │  [Enter] Full Details"
+                f"Avg ↑ {avg_u:.1f} Mbps  │  Peak ↓ {best_d:.1f} Mbps"
             )
         else:
             stats = "No saved runs yet. Press [r] to run your first benchmark."
@@ -2346,10 +2353,10 @@ class BlipTUI(SpeedTestRunner):
 
         list_y = hist_y + 3
         visible_rows = max(1, hist_h - 5)
-        if self.selected_idx < self.scroll_offset:
-            self.scroll_offset = self.selected_idx
-        elif self.selected_idx >= self.scroll_offset + visible_rows:
-            self.scroll_offset = self.selected_idx - visible_rows + 1
+        if selected_idx < self.scroll_offset:
+            self.scroll_offset = selected_idx
+        elif selected_idx >= self.scroll_offset + visible_rows:
+            self.scroll_offset = selected_idx - visible_rows + 1
 
         for idx in range(self.scroll_offset, min(len(rows), self.scroll_offset + visible_rows)):
             r_id, tested_at, ping, down, up, r_isp, r_loc, _, r_iface, r_vpn, r_d_mb, r_u_mb, _ = rows[idx]
@@ -2365,7 +2372,7 @@ class BlipTUI(SpeedTestRunner):
 
             sz_str = f"{r_d_mb:.0f}/{r_u_mb:.0f}M"
             y = list_y + (idx - self.scroll_offset)
-            is_sel = idx == self.selected_idx
+            is_sel = idx == selected_idx
 
             row_segments = [
                 (f"{r_id:<{w_id}}", self.C_MUTED, False),
@@ -2395,7 +2402,7 @@ class BlipTUI(SpeedTestRunner):
                 rx += len(seg_txt)
 
         if rows and hist_h >= 6:
-            sel = rows[self.selected_idx]
+            sel = rows[selected_idx]
             sel_iface, sel_vpn = self._split_legacy_iface_vpn(sel[8], sel[9])
             edge_short = "•••" if privacy else format_edge_node(sel[12], privacy=False)
             if privacy:
@@ -2413,15 +2420,25 @@ class BlipTUI(SpeedTestRunner):
             self.put(hist_y + hist_h - 2, margin + 2, detail, curses.color_pair(self.C_ACCENT), t_inner)
 
         # ── 6. Bottom Keybinding Bar ────────────────────────────────────────
-        privacy_label = "Privacy: ON" if privacy else "Privacy"
-        keys = [
-            ("[R]", "Run", self.C_ACCENT),
-            ("[S]", f"Size: {size_label}", self.C_DOWN),
-            ("[Enter]", "Details", self.C_ACCENT),
-            ("[↑/↓]", "Browse", self.C_ACCENT),
-            ("[P]", privacy_label, self.C_WARN if privacy else self.C_ACCENT),
-            ("[D]", "Delete", self.C_ACCENT),
-        ]
+        if inner_w < 108:
+            privacy_label = "Priv:ON" if privacy else "Privacy"
+            keys = [
+                ("[R]", "Run", self.C_ACCENT),
+                ("[S]", f"Size:{size_label.replace(' ', '')}", self.C_DOWN),
+                ("[Enter]", "Info", self.C_ACCENT),
+                ("[P]", privacy_label, self.C_WARN if privacy else self.C_ACCENT),
+                ("[D]", "Del", self.C_ACCENT),
+            ]
+        else:
+            privacy_label = "Privacy: ON" if privacy else "Privacy"
+            keys = [
+                ("[R]", "Run", self.C_ACCENT),
+                ("[S]", f"Size: {size_label}", self.C_DOWN),
+                ("[Enter]", "Details", self.C_ACCENT),
+                ("[↑/↓]", "Browse", self.C_ACCENT),
+                ("[P]", privacy_label, self.C_WARN if privacy else self.C_ACCENT),
+                ("[D]", "Delete", self.C_ACCENT),
+            ]
         if show_header_trends:
             keys.append(("[T]", "Ping" if trend_mode == "ping" else "Trend", self.C_WARN if trend_mode == "ping" else self.C_ACCENT))
         keys.append(("[Q]", "Quit", self.C_ACCENT))
