@@ -1,6 +1,6 @@
 [package]
 name = "blip"
-version = "0.6.0"
+version = "0.6.1"
 edition = "2021"
 description = "A fast internet speed test TUI + CLI for your terminal"
 license = "MIT"

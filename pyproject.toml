@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "blip-speedtest"
-version = "0.6.0"
+version = "0.6.1"
 description = "A fast, self-contained internet speed test TUI + CLI for your terminal."
 readme = "README.md"
 requires-python = ">=3.8"
