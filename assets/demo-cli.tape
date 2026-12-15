@@ -14,7 +14,7 @@ Set TypingSpeed 30ms
 Set PlaybackSpeed 2
 
 Hide
-Type "python3 blip.py --run --privacy --no-save --theme catppuccin"
+Type "./target/release/blip --run --privacy --no-save --theme catppuccin"
 Enter
 Sleep 400ms
 Show

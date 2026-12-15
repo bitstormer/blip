@@ -1,11 +1,4 @@
-__pycache__/
-*.pyc
+/target/
 *.db
-*.bak 
-.DS_Store 
-build/
-dist/
-*.spec
-*.egg-info/
-.venv/
-
+*.bak
+.DS_Store

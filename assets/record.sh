@@ -3,7 +3,7 @@
 #
 #   ./assets/record.sh
 #
-# Requires: vhs, ttyd, ffmpeg, python3.
+# Requires: vhs, ttyd, ffmpeg, cargo, python3.
 # The TUI recording uses a throwaway seeded DB (assets/demo.db) so your real
 # ~/.blip/history.db is never touched.
 
@@ -13,7 +13,7 @@ usage() {
     cat <<'USAGE'
 Usage: ./assets/record.sh
 
-Seeds assets/demo.db and re-records both README demo GIFs with VHS.
+Builds the release binary, seeds assets/demo.db, and re-records both README demo GIFs with VHS.
 Takes no arguments.
 USAGE
 }
@@ -42,6 +42,11 @@ export BLIP_CONFIG="$DEMO_CONFIG_DIR/config.json"
 if ! command -v vhs >/dev/null 2>&1; then
     echo "vhs not found on PATH — install it from https://github.com/charmbracelet/vhs" >&2
     exit 1
+fi
+
+if [ ! -x ./target/release/blip ]; then
+    echo "==> Building release binary"
+    cargo build --release
 fi
 
 echo "==> Seeding assets/demo.db"

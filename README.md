@@ -9,18 +9,18 @@ made with ♥ by picogeeks.com
 
 # blip
 
-**A fast, zero-dependency internet speed test TUI + CLI for your terminal.**
+**A fast, self-contained internet speed test TUI + CLI for your terminal.**
 
-[![CI](https://github.com/picogeeks/blip/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/picogeeks/blip/actions/workflows/ci.yml) [![Latest release](https://img.shields.io/github/v/release/picogeeks/blip?color=00afff&label=release)](https://github.com/picogeeks/blip/releases/latest) [![MIT license](https://img.shields.io/badge/license-MIT-00d787)](https://github.com/picogeeks/blip/blob/main/LICENSE) ![macOS and Linux](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-00afff) ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-af87ff)
+[![CI](https://github.com/picogeeks/blip/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/picogeeks/blip/actions/workflows/ci.yml) [![Latest release](https://img.shields.io/github/v/release/picogeeks/blip?color=00afff&label=release)](https://github.com/picogeeks/blip/releases/latest) [![MIT license](https://img.shields.io/badge/license-MIT-00d787)](https://github.com/picogeeks/blip/blob/main/LICENSE) ![macOS and Linux](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-00afff) ![Rust](https://img.shields.io/badge/rust-2021-af87ff)
 
-![blip interactive TUI demo](https://raw.githubusercontent.com/picogeeks/blip/main/assets/demo-tui.gif?v=0.6.0)
+![blip interactive TUI demo](assets/demo-tui.gif)
 
 ```bash
-# Install standalone binary (macOS / Linux) — no Python required
+# Install standalone binary (macOS / Linux)
 curl -fsSL https://github.com/picogeeks/blip/releases/latest/download/install.sh | bash
 
-# Or install from PyPI
-pipx install blip-speedtest
+# Or build & install from source with Cargo
+cargo install --path .
 
 # Launch the TUI, or run a one-shot CLI test
 blip
@@ -29,7 +29,7 @@ blip --run
 
 - **`btop`-style braille trends** — live waveforms while testing, historical `↓`/`↑` sparklines, and `[T]` for latency & jitter.
 - **8 built-in color themes** — `default`, `catppuccin`, `dracula`, `tokyo-night`, `nord`, `gruvbox`, `solarized-dark`, `solarized-light` (`[C]` or `--theme`).
-- **Zero external dependencies** — standalone macOS/Linux binaries (`x86_64` & `arm64`) or pure Python 3.10+ stdlib.
+- **Self-contained native binary** — written in Rust (`ratatui`, `crossterm`, `ureq` with `rustls` + `webpki-roots`, `rusqlite` bundled) with zero runtime library dependencies.
 - **Rich connection telemetry** — ISP & ASN, edge node, TLS version, public/LAN IP, physical interface, and VPN detection.
 - **Private & local** — SQLite history on your machine, zero telemetry/accounts, and one-key Privacy Mode (`[P]` / `--privacy`).
 
@@ -70,16 +70,16 @@ blip --run
 
 ### Headless CLI
 
-![blip headless CLI demo](https://raw.githubusercontent.com/picogeeks/blip/main/assets/demo-cli.gif?v=0.6.0)
+![blip headless CLI demo](assets/demo-cli.gif)
 
-> Both recordings run in **Privacy Mode** (`--privacy`), so ISP, location, IPs, interface, VPN, and edge node are redacted. Regenerate them locally with [`./assets/record.sh`](https://github.com/picogeeks/blip/blob/main/assets/record.sh) (requires [VHS](https://github.com/charmbracelet/vhs)).
+> Both recordings run in **Privacy Mode** (`--privacy`) with the **Catppuccin** theme, so ISP, location, IPs, interface, VPN, and edge node are redacted. Regenerate them locally with [`./assets/record.sh`](assets/record.sh) (requires [VHS](https://github.com/charmbracelet/vhs)).
 
 ---
 
 ## Features
 
-- **Zero external dependencies.** Built entirely on the Python 3 standard library: `curses`, `sqlite3`, `http.client`, `ssl`, `threading`, `json`, `textwrap`, and `argparse`.
-- **Real-time dashboard.** Watch latency, download, and upload update live with smooth progress bars, color-coded metric cards, and `btop`-style braille trends (live waveforms during tests, plus `[T]` for latency & jitter).
+- **Zero runtime dependencies.** Built in Rust with `ratatui`, `crossterm`, `clap`, `ureq` (`rustls` + `webpki-roots`), and `rusqlite` (`bundled` SQLite)—no OpenSSL or system `libsqlite3` required.
+- **Real-time dashboard.** Watch latency, download, and upload update live with smooth eighth-block progress bars, color-coded metric cards, and `btop`-style braille trends (live waveforms during tests, plus `[T]` for latency & jitter).
 - **Color themes.** Built-in presets (`default`, `catppuccin`, `dracula`, `tokyo-night`, `nord`, `gruvbox`, `solarized-dark`, `solarized-light`) via `--theme`, `BLIP_THEME`, `config.json`, or `[C]` in the TUI.
 - **Browsable history.** Inspect any past run in a detail modal, step between runs, or delete entries without leaving the terminal.
 - **Connection awareness.** Reports ISP and ASN, location, public and LAN IP, edge node, TLS version, physical interface, and active VPN.
@@ -104,7 +104,7 @@ The installer detects your OS and CPU, downloads the matching binary, verifies i
 ```bash
 # Custom install directory and a pinned release
 curl -fsSL https://github.com/picogeeks/blip/releases/latest/download/install.sh \
-  | BLIP_INSTALL_DIR="$HOME/bin" BLIP_VERSION=v0.2.0 bash
+  | BLIP_INSTALL_DIR="$HOME/bin" BLIP_VERSION=v0.6.0 bash
 
 # Preview the detected platform and URLs
 curl -fsSL https://github.com/picogeeks/blip/releases/latest/download/install.sh | bash -s -- --dry-run
@@ -113,35 +113,25 @@ curl -fsSL https://github.com/picogeeks/blip/releases/latest/download/install.sh
 curl -fsSL https://github.com/picogeeks/blip/releases/latest/download/install.sh | bash -s -- --no-unicode
 ```
 
-The installer chooses the block logo by default and only falls back to ASCII when you pass `--no-unicode` / set `BLIP_NO_UNICODE=1`, or when the terminal reports `TERM=dumb`. It no longer treats a non-UTF-8 locale as proof that the terminal cannot render Unicode.
+The installer chooses the block logo by default and only falls back to ASCII when you pass `--no-unicode` / set `BLIP_NO_UNICODE=1`, or when the terminal reports `TERM=dumb`.
 
 | Platform | Architectures | Requirements |
 | :--- | :--- | :--- |
-| **macOS** | `arm64` (Apple Silicon), `x86_64` (Intel) | macOS; no Python needed |
-| **Linux** | `aarch64` (`arm64`), `x86_64` | glibc 2.17+; no Python needed |
+| **macOS** | `arm64` (Apple Silicon), `x86_64` (Intel) | macOS; standalone binary |
+| **Linux** | `aarch64` (`arm64`), `x86_64` | glibc; standalone binary |
 
 > **macOS note:** binaries are ad-hoc signed but not notarized. The installer removes the quarantine attribute automatically. If you downloaded a binary manually and macOS blocks it, run `xattr -d com.apple.quarantine /path/to/blip`.
 >
-> **Not covered:** Windows (no `curses`), 32-bit Linux, and `armv7`. On Alpine/musl or other architectures, install from PyPI or run from source.
+> **Not covered:** Windows, 32-bit Linux, and `armv7`. On Alpine/musl or other architectures, build [from source](#from-source).
 
 ### Package managers
 
 | Method | Command | Status |
 | :--- | :--- | :--- |
-| **PyPI** (pure Python) | `pipx install blip-speedtest` | Available |
+| **PyPI** (native binary wheel) | `pipx install blip-speedtest` | Available |
+| **Cargo** (from git) | `cargo install --git https://github.com/picogeeks/blip` | Available |
 | **Homebrew** | `brew install picogeeks/tap/blip` | Planned |
 | **AUR** | `yay -S blip-bin` | Planned |
-
-The PyPI distribution is `blip-speedtest`; the installed command is still `blip`. It needs **Python 3.10+**:
-
-```bash
-pipx install blip-speedtest
-
-# or, without pipx
-python3 -m pip install --user blip-speedtest
-```
-
-Homebrew and AUR are still planned. Until they land, use the [one-line installer](#one-line-installer) or run [from source](#from-source).
 
 ### Updating blip
 
@@ -172,9 +162,10 @@ blip --no-update-check
 | One-line installer | `curl -fsSL https://github.com/picogeeks/blip/releases/latest/download/install.sh \| bash` |
 | PyPI | `python3 -m pip install --user --upgrade blip-speedtest` |
 | pipx | `pipx upgrade blip-speedtest` |
+| Cargo | `cargo install blip --force` |
 | Homebrew (planned) | `brew upgrade blip-speedtest` |
 | AUR (planned) | `yay -Syu blip-speedtest` |
-| Source checkout | `git pull && python3 blip.py` |
+| Source checkout | `git pull && cargo build --release` |
 
 Set `BLIP_NO_UPDATE_CHECK=1` to disable the check permanently. During
 development, `BLIP_UPDATE_INTERVAL=0` forces a check on every launch and
@@ -183,18 +174,19 @@ one. `BLIP_UPDATE_INTERVAL` accepts `30s`, `15m`, `24h`, `7d`, or raw seconds.
 
 ### From source
 
-`blip` needs **Python 3.10+** and nothing else:
+`blip` needs a **Rust toolchain** (1.75+ / `cargo`):
 
 ```bash
 git clone https://github.com/picogeeks/blip.git
 cd blip
-python3 blip.py
+cargo build --release
+./target/release/blip
 ```
 
-To install the `blip` command in an isolated environment while developing:
+Or install `blip` directly into `~/.cargo/bin`:
 
 ```bash
-pipx install .
+cargo install --path .
 ```
 
 ### Uninstall
@@ -210,7 +202,7 @@ Use the same `BLIP_INSTALL_DIR` you installed to if you overrode it. Your histor
 
 ## Usage
 
-> Examples use the installed `blip` command. Running [from source](#from-source)? Use `python3 blip.py` with the same flags.
+> Examples use the installed `blip` command. Running [from source](#from-source)? Use `./target/release/blip` with the same flags.
 
 ### Interactive TUI
 
@@ -249,7 +241,7 @@ blip --run --json --no-save
 ```json
 {
   "ok": true,
-  "version": "0.2.0",
+  "version": "0.6.0",
   "tested_at": "2026-12-03 17:20",
   "privacy_mode": false,
   "saved": false,
@@ -267,13 +259,13 @@ blip --run --json --no-save
     "iface": "Wi-Fi (en0)",
     "vpn": "",
     "edge": "DEL (New Delhi, IN)",
-    "server": "speed.cloudflare.com",
+    "server": "speed.cloudflare.com (Anycast)",
     "protocol": "HTTP/1.1  •  TLS 1.3"
   }
 }
 ```
 
-`blip --run` exits with `0` on success and `1` on failure; on failure the JSON payload is `{"ok": false, "error": "..."}`.
+`blip --run` exits with `0` on success, `1` on failure (`{"ok": false, "error": "..."}`), and `130` when cancelled.
 
 ### History
 
@@ -319,19 +311,19 @@ History queries return `total_runs`, `shown_runs`, aggregate `stats` (average an
 | Flag | Default | Description |
 | :--- | :--- | :--- |
 | `-v`, `--version` | — | Show `blip` version and exit |
-| `--check-update` | `False` | Check GitHub Releases for a newer version and exit |
-| `-c`, `--copy` | `False` | Copy the upgrade command to the clipboard (implies `--check-update`) |
-| `--no-update-check` | `False` | Skip the passive update notice for this run |
-| `--doctor` | `False` | Diagnose Python, terminal, TLS, DNS, endpoint, SQLite, and config; exit |
-| `--offline` | `False` | Skip network checks in `--doctor` |
-| `--run`, `--cli` | `False` | Run a speed test in non-TUI CLI mode and print logs to `stdout` |
+| `--check-update` | `false` | Check GitHub Releases for a newer version and exit |
+| `-c`, `--copy` | `false` | Copy the upgrade command to the clipboard (implies `--check-update`) |
+| `--no-update-check` | `false` | Skip the passive update notice for this run |
+| `--doctor` | `false` | Diagnose runtime, terminal, TLS, DNS, endpoint, SQLite, and config; exit |
+| `--offline` | `false` | Skip network checks in `--doctor` |
+| `--run`, `--cli` | `false` | Run a speed test in non-TUI CLI mode and print logs to `stdout` |
 | `--history [N]` | `20` | Print saved test history from SQLite to `stdout` (`0` for all runs) |
 | `-s`, `--size {25,50,100}` | `25` | Download payload preset in MB (`25`, `50`, or `100`) |
-| `-p`, `--privacy` | `False` | Enable Privacy Mode (redact ISP, location, IPs, device, VPN, edge) |
+| `-p`, `--privacy` | `false` | Enable Privacy Mode (redact ISP, location, IPs, device, VPN, edge) |
 | `--no-privacy` | — | Disable Privacy Mode even when the config file enables it |
-| `--no-save` | `False` | Do not save the CLI test result to SQLite history (CLI mode only) |
+| `--no-save` | `false` | Do not save the CLI test result to SQLite history (CLI mode only) |
 | `--db PATH` | `~/.blip/history.db` | Custom path to the SQLite history database |
-| `--json` | `False` | Output the CLI test result as JSON (implies `--run`) |
+| `--json` | `false` | Output the CLI test result as JSON (implies `--run`) |
 | `--theme NAME` | `default` | Color theme (`default`, `catppuccin`, `dracula`, `tokyo-night`, `nord`, `gruvbox`, `solarized-dark`, `solarized-light`) |
 | `--no-color` / `--color` | auto | Force ANSI colors off or on |
 | `--no-unicode` / `--unicode` | auto | Force ASCII or Unicode boxes, bars, and glyphs |
@@ -344,8 +336,8 @@ blip --doctor --json     # machine-readable
 blip --doctor --offline  # skip DNS and endpoint probes
 ```
 
-`--doctor` checks the Python version, platform/install channel, TTY and
-terminfo, Unicode mode, TLS roots, DNS, the speed-test endpoint, SQLite
+`--doctor` checks the runtime, platform/install channel, TTY and terminal,
+Unicode mode, bundled TLS roots, DNS, the speed-test endpoint, SQLite
 integrity, config issues, and the update cache. It never fetches ISP or IP
 metadata, and exits non-zero if a check fails.
 
@@ -401,7 +393,7 @@ Optional defaults live in `~/.blip/config.json` (override the path with `BLIP_CO
 - Precedence is **CLI flag > environment variable > config file > terminal auto-detection > built-in default**.
 - `size` must be `25`, `50`, or `100`; `update_interval` accepts seconds or `30s`/`15m`/`24h`/`7d`; `theme` must be one of the built-in theme names (also overridable with `BLIP_THEME`).
 - Unknown or invalid keys are reported on stderr and ignored, so a bad config never stops `blip` from running.
-- Omitting `unicode` lets `blip` auto-detect (`TERM=dumb` or a stdout encoding that cannot represent the block glyphs → ASCII). Set `unicode` to `true`/`false` to force a mode. `BLIP_NO_UNICODE=1` also forces ASCII.
+- Omitting `unicode` lets `blip` auto-detect (`TERM=dumb` → ASCII). Set `unicode` to `true`/`false` to force a mode. `BLIP_NO_UNICODE=1` also forces ASCII.
 - `--no-privacy`, `--color`, and `--unicode` override config values for a single run.
 
 ---
@@ -412,12 +404,11 @@ Start with `blip --doctor`; it checks the runtime, TLS roots, DNS, endpoint reac
 
 | Symptom | Fix |
 | :--- | :--- |
-| `blip: command not found` | Add the install directory to `PATH`: `export PATH="$HOME/.local/bin:$PATH"`, then restart your shell. |
+| `blip: command not found` | Add `~/.local/bin` or `~/.cargo/bin` to `PATH`, then restart your shell. |
 | `Terminal window too small` | Resize to at least **82×27** characters, or zoom out the terminal font. |
 | Boxes or bars render as `?` or mojibake | Use `blip --no-unicode` / `install.sh --no-unicode`, or set `BLIP_NO_UNICODE=1`. |
 | macOS blocks the binary | Remove the quarantine flag: `xattr -d com.apple.quarantine "$(command -v blip)"`. |
-| `unsupported ... architecture` or musl Linux | Use PyPI: `pipx install blip-speedtest`, or [run from source](#from-source). |
-| TLS certificate errors | Point `blip` at your trust store: `SSL_CERT_FILE=/etc/ssl/cert.pem blip --run`. |
+| `unsupported ... architecture` or musl Linux | Build [from source](#from-source): `cargo install --git https://github.com/picogeeks/blip`. |
 | Test fails behind a firewall or proxy | `blip` retries with fallback endpoints; if it still fails, try another network or payload size. |
 | History looks empty | You may be reading a different database; pass the same `--db` path you tested with. |
 
@@ -428,7 +419,7 @@ Start with `blip --doctor`; it checks the runtime, TLS roots, DNS, endpoint reac
 1. **Metadata** — `GET /meta` on `speed.cloudflare.com` returns ISP/ASN, location, public IP, and the edge `colo`.
 2. **Latency** — one warmup request followed by four timed requests; the median round-trip time is reported.
 3. **Download** — streams `GET /__down?bytes=N` in 64 KB chunks with live throughput updates.
-4. **Upload** — streams `POST /__up` in 128 KB chunks with live throughput updates.
+4. **Upload** — streams `POST /__up` in up to 128 KB chunks with live throughput updates.
 5. **Fallback** — if Cloudflare returns an HTTP 403 or WAF block, metadata moves to `ipinfo.io`, download to `nbg1-speed.hetzner.com`, and upload to `postman-echo.com`.
 
 Interfaces and VPNs are detected separately: physical links (`en*`, `eth*`, `wl*`, `wwan*`) are reported as media type plus device, while tunnel interfaces (`utun`, `tun`, `tap`, `wg`, `tailscale`, `ppp`, `ipsec`, `zt`, `nordlynx`, `proton`, `mullvad`) are reported as the active VPN.
@@ -438,25 +429,17 @@ Interfaces and VPNs are detected separately: physical links (`en*`, `eth*`, `wl*
 ## Development
 
 ```bash
-python3 -m venv .venv
-.venv/bin/pip install -r requirements-dev.txt
-python3 -m py_compile blip.py
-python3 scripts/check_stdlib_only.py
+cargo test
+cargo clippy --all-targets -- -D warnings
+cargo build --release
 ```
 
-Build a standalone binary for the current machine:
+Regenerate the README demos with [`./assets/record.sh`](assets/record.sh) after any TUI or CLI output change. Release tags, GitHub Releases, and the asset layout are documented in [`docs/RELEASING.md`](docs/RELEASING.md).
 
-```bash
-./scripts/build_macos_binary.sh    # macOS
-./scripts/build_linux_binary.sh x86_64   # Linux
-```
-
-Regenerate the README demos with [`./assets/record.sh`](https://github.com/picogeeks/blip/blob/main/assets/record.sh) after any TUI or CLI output change. Release tags, GitHub Releases, and the asset layout are documented in [`docs/RELEASING.md`](https://github.com/picogeeks/blip/blob/main/docs/RELEASING.md).
-
-Contributions are welcome. `blip.py` must remain a single file with **standard-library imports only**; CI enforces this with [`scripts/check_stdlib_only.py`](https://github.com/picogeeks/blip/blob/main/scripts/check_stdlib_only.py). See [`AGENTS.md`](https://github.com/picogeeks/blip/blob/main/AGENTS.md) for the full project guardrails.
+Contributions are welcome. See [`AGENTS.md`](AGENTS.md) for the full project guardrails.
 
 ---
 
 ## License
 
-[MIT](https://github.com/picogeeks/blip/blob/main/LICENSE) © 2026 Soumitri Pattnaik • [picogeeks.com](https://picogeeks.com)
+[MIT](LICENSE) © 2026 Soumitri Pattnaik • [picogeeks.com](https://picogeeks.com)

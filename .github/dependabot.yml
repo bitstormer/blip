@@ -10,7 +10,7 @@ updates:
       - "dependencies"
       - "github-actions"
 
-  - package-ecosystem: "pip"
+  - package-ecosystem: "cargo"
     directory: "/"
     schedule:
       interval: "monthly"

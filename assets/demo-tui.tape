@@ -14,7 +14,7 @@ Set TypingSpeed 30ms
 Set PlaybackSpeed 2
 
 Hide
-Type "python3 blip.py --privacy --theme catppuccin --db assets/demo.db"
+Type "./target/release/blip --privacy --theme catppuccin --db assets/demo.db"
 Enter
 # Let the TUI render and async network metadata populate before recording starts.
 Sleep 3s

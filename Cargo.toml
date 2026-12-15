@@ -1,0 +1,21 @@
+[package]
+name = "blip"
+version = "0.6.0"
+edition = "2021"
+description = "A fast internet speed test TUI + CLI for your terminal"
+license = "MIT"
+
+[dependencies]
+clap = { version = "4.5", features = ["derive", "env"] }
+ratatui = "0.29"
+crossterm = "0.28"
+rusqlite = { version = "0.32", features = ["bundled"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+ureq = { version = "2.10", features = ["json", "tls"] }
+chrono = "0.4"
+ctrlc = "3.4"
+dirs = "5.0"
+
+[dev-dependencies]
+tempfile = "3.13"

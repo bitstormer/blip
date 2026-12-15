@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# blip installer for macOS and Linux.
+# blip (Rust) installer for macOS and Linux.
 #
 #   curl -fsSL https://github.com/picogeeks/blip/releases/latest/download/install.sh | bash
 #
 # Environment:
-#   BLIP_VERSION       latest (default) or a release tag such as v0.1.0
+#   BLIP_VERSION       latest (default) or a release tag such as v0.6.0
 #   BLIP_INSTALL_DIR   installation directory (default: ~/.local/bin)
 #   BLIP_REPO          GitHub repository (default: picogeeks/blip)
 #   BLIP_NO_UNICODE    set to 1/true/yes/on to force the ASCII fallback
@@ -59,9 +59,6 @@ if [ -t 1 ] && [ -z "${NO_COLOR:-}" ] && [ "${TERM:-}" != "dumb" ]; then
     C_WHITE="$(printf '\033[38;5;255m')"
 fi
 
-# Logo lines are generated from blip.py by scripts/sync_install_logo.py.
-# Do not edit this block by hand.
-# BEGIN GENERATED LOGO (source: blip.py; run scripts/sync_install_logo.py)
 BLIP_LOGO_UNICODE_HEAD='██╗     ██╗ '
 BLIP_LOGO_UNICODE_REST='██║     ██║██╗██████╗
 ██████╗ ██║██║██╔══██╗
@@ -72,10 +69,8 @@ BLIP_LOGO_ASCII_REST='| |__ | (_)_ __
 | '\''_ \| | | '\''_ \
 | |_) | | | |_) |
 |_.__/|_|_| .__/'
-# END GENERATED LOGO
 
 paint() {
-    # paint <ansi-code> <text...>
     code="$1"
     shift
     if [ -n "$code" ]; then
@@ -119,7 +114,6 @@ print_header() {
 }
 
 row() {
-    # row <label> <value> — informational step
     printf '  %s  %s  %s\n' \
         "$(accent "$SYM_ARROW")" \
         "$(dim "$(printf '%-12s' "$1")")" \
@@ -127,7 +121,6 @@ row() {
 }
 
 ok_row() {
-    # ok_row <label> <value> — completed step
     printf '  %s  %s  %s\n' \
         "$(down "$SYM_OK")" \
         "$(dim "$(printf '%-12s' "$1")")" \
@@ -135,7 +128,6 @@ ok_row() {
 }
 
 note_row() {
-    # note_row <label> <value> — advisory line
     printf '  %s  %s  %s\n' \
         "$(warn "$SYM_WARN")" \
         "$(dim "$(printf '%-12s' "$1")")" \
@@ -148,6 +140,7 @@ print_quick_start() {
     printf '    %s  %s\n' "$(white 'blip --run')"          "$(dim 'run a speed test in the terminal')"
     printf '    %s  %s\n' "$(white 'blip --run --json')"   "$(dim 'print the result as JSON')"
     printf '    %s  %s\n' "$(white 'blip --history')"      "$(dim 'show saved test runs')"
+    printf '    %s  %s\n' "$(white 'blip --doctor')"       "$(dim 'diagnose runtime and connectivity')"
     printf '    %s  %s\n' "$(white 'blip --version')"      "$(dim 'print the installed version')"
     printf '    %s  %s\n' "$(white 'blip --help')"         "$(dim 'list every option')"
     printf '\n'
@@ -182,7 +175,7 @@ Options:
   --no-unicode   Use the ASCII fallback logo and glyphs
 
 Environment:
-  BLIP_VERSION       latest (default) or a release tag such as v0.1.0
+  BLIP_VERSION       latest (default) or a release tag such as v0.6.0
   BLIP_INSTALL_DIR   installation directory (default: ~/.local/bin)
   BLIP_REPO          GitHub repository (default: picogeeks/blip)
   BLIP_NO_UNICODE    set to 1/true/yes/on to force the ASCII fallback
@@ -264,7 +257,7 @@ case "$VERSION" in
     latest|v[0-9]*)
         ;;
     *)
-        die "BLIP_VERSION must be 'latest' or a release tag such as v0.1.0"
+        die "BLIP_VERSION must be 'latest' or a release tag such as v0.6.0"
         ;;
 esac
 
@@ -327,7 +320,7 @@ if [ "$OS_NAME" = "macos" ]; then
     fi
 else
     if [ -f /etc/alpine-release ] || { command -v ldd >/dev/null 2>&1 && ldd --version 2>&1 | grep -qi musl; }; then
-        die "musl-based Linux detected. Native blip binaries target glibc. Install with: pipx install blip-speedtest"
+        die "musl-based Linux detected. Prebuilt binaries target glibc. Build from source with: cargo install --git https://github.com/${REPO}"
     fi
     case "$MACHINE" in
         x86_64|amd64)
@@ -337,7 +330,7 @@ else
             ARCH="aarch64"
             ;;
         *)
-            die "unsupported Linux architecture: $MACHINE. Install with: pipx install blip-speedtest"
+            die "unsupported Linux architecture: $MACHINE. Build from source with: cargo install --git https://github.com/${REPO}"
             ;;
     esac
 fi
@@ -389,17 +382,10 @@ sha256_file() {
         sha256sum "$1" | awk '{ print $1 }'
     elif command -v shasum >/dev/null 2>&1; then
         shasum -a 256 "$1" | awk '{ print $1 }'
+    elif command -v openssl >/dev/null 2>&1; then
+        openssl dgst -sha256 "$1" | awk '{ print $NF }'
     else
-        python3 - "$1" <<'PY'
-import hashlib
-import sys
-
-digest = hashlib.sha256()
-with open(sys.argv[1], "rb") as handle:
-    for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-        digest.update(chunk)
-print(digest.hexdigest())
-PY
+        die "sha256sum, shasum, or openssl is required to verify checksums"
     fi
 }
 
@@ -443,7 +429,7 @@ if [ "$OS_NAME" = "macos" ]; then
 fi
 
 if ! RUN_OUTPUT="$("$TMPDIR/$ASSET" --version 2>&1)"; then
-    die "downloaded $ASSET failed to run on this system: ${RUN_OUTPUT:-unknown error}. Install from PyPI instead: pipx install blip-speedtest"
+    die "downloaded $ASSET failed to run on this system: ${RUN_OUTPUT:-unknown error}. Build from source with: cargo install --git https://github.com/${REPO}"
 fi
 ok_row 'Binary' "$RUN_OUTPUT"
 
@@ -464,7 +450,7 @@ case ":${PATH:-}:" in
     *)
         note_row 'PATH' "$INSTALL_DIR is not on your PATH"
         printf '    %s\n' "$(dim 'Add it with:')"
-        # shellcheck disable=SC2016  # $PATH is intentionally literal here.
+        # shellcheck disable=SC2016
         printf '      %s\n' "$(accent "export PATH=\"$INSTALL_DIR:\$PATH\"")"
         printf '    %s\n\n' "$(dim 'Then restart your shell or add that line to your shell profile.')"
         ;;

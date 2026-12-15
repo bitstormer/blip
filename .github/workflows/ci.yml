@@ -4,134 +4,36 @@ on:
   push:
     branches: [main]
   pull_request:
-  workflow_dispatch:
+    branches: [main]
 
-permissions:
-  contents: read
+env:
+  CARGO_TERM_COLOR: always
 
 jobs:
   test:
-    name: Test Python ${{ matrix.python-version }} on ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
     strategy:
-      fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-latest
-            python-version: "3.10"
-          - os: ubuntu-latest
-            python-version: "3.12"
-          - os: ubuntu-latest
-            python-version: "3.13"
-          - os: macos-latest
-            python-version: "3.12"
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          python-version: ${{ matrix.python-version }}
-
-      - name: Compile
-        run: python -m py_compile blip.py
-
-      - name: Enforce stdlib-only imports
-        run: python scripts/check_stdlib_only.py
-
-      - name: Check generated installer logo
-        run: python scripts/sync_install_logo.py --check
-
-      - name: SSL context loads system roots
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Run tests
+        run: cargo test
+      - name: Run clippy
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Build release binary
+        run: cargo build --release
+      - name: Smoke test CLI
         run: |
-          python - <<'PY'
-          import os
-          import ssl
-          import blip
-
-          os.environ.pop("SSL_CERT_FILE", None)
-          original = ssl.create_default_context
-          ssl.create_default_context = lambda: ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-          try:
-              ctx = blip._create_ssl_context()
-          finally:
-              ssl.create_default_context = original
-          count = len(ctx.get_ca_certs())
-          assert count > 0, "no CA certificates loaded"
-          print(f"loaded {count} CA certificates")
-          PY
-
-      - name: CLI smoke tests
-        run: |
-          python blip.py --version
-          python blip.py --help >/dev/null
-          python blip.py --history 5 --db "$RUNNER_TEMP/blip-ci.db" >/dev/null
-
-      - name: Unit tests
-        run: python -m unittest discover -s tests -v
-
-  package:
-    name: Build Python package
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
-
-      - name: Install packaging tools
-        run: python -m pip install build twine
-
-      - name: Build sdist and wheel
-        run: python -m build
-
-      - name: Validate metadata
-        run: python -m twine check dist/*
-
-      - name: Install and run the wheel
-        run: |
-          python -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/pip" install --quiet dist/*.whl
-          "$RUNNER_TEMP/venv/bin/blip" --version
-          "$RUNNER_TEMP/venv/bin/blip" --history 5 --db "$RUNNER_TEMP/blip-wheel.db" >/dev/null
-
-  shellcheck:
-    name: ShellCheck
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Install ShellCheck
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y shellcheck
-
-      - name: Check shell scripts
+          ./target/release/blip --version
+          ./target/release/blip --doctor --offline --no-color
+          ./target/release/blip --history --json --db /tmp/blip-ci.db
+      - name: Check install.sh
         run: |
           bash -n install.sh
-          bash -n scripts/build_macos_binary.sh
-          bash -n scripts/build_linux_binary.sh
-          shellcheck install.sh scripts/*.sh
-
-  build-smoke:
-    name: Build Linux binary (smoke)
-    runs-on: ubuntu-22.04
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Build
-        run: ./scripts/build_linux_binary.sh x86_64
-
-      - name: Run on build host
-        run: |
-          ./dist/blip-linux-x86_64 --version
-          ./dist/blip-linux-x86_64 --history 5 --db "$RUNNER_TEMP/blip-build.db" >/dev/null
-
-      - name: Verify glibc 2.17 compatibility
-        run: |
-          docker run --rm \
-            -v "$PWD/dist/blip-linux-x86_64:/usr/local/bin/blip:ro" \
-            ubuntu:20.04 blip --version
-          docker run --rm \
-            -v "$PWD/dist/blip-linux-x86_64:/usr/local/bin/blip:ro" \
-            rockylinux:9 blip --version
+          ./install.sh --dry-run
+          ./install.sh --dry-run --no-unicode

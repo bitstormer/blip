@@ -1,55 +1,31 @@
 [build-system]
-requires = ["setuptools>=77", "wheel"]
-build-backend = "setuptools.build_meta"
+requires = ["maturin>=1.7,<2.0"]
+build-backend = "maturin"
 
 [project]
 name = "blip-speedtest"
-dynamic = ["version"]
-description = "Zero-dependency terminal bandwidth & latency monitor"
+version = "0.6.0"
+description = "A fast, self-contained internet speed test TUI + CLI for your terminal."
 readme = "README.md"
-requires-python = ">=3.10"
-license = "MIT"
-license-files = ["LICENSE"]
-authors = [
-    { name = "Soumitri Pattnaik" },
-]
-keywords = [
-    "bandwidth",
-    "cli",
-    "latency",
-    "network",
-    "speedtest",
-    "terminal",
-    "tui",
-]
+requires-python = ">=3.8"
+license = { text = "MIT" }
+authors = [{ name = "Soumitri Pattnaik", email = "hello@picogeeks.com" }]
+keywords = ["speedtest", "bandwidth", "latency", "tui", "cli", "terminal"]
 classifiers = [
-    "Development Status :: 4 - Beta",
-    "Environment :: Console :: Curses",
-    "Intended Audience :: End Users/Desktop",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Intended Audience :: System Administrators",
+    "License :: OSI Approved :: MIT License",
     "Operating System :: MacOS",
     "Operating System :: POSIX :: Linux",
-    "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
-    "Programming Language :: Python :: 3.11",
-    "Programming Language :: Python :: 3.12",
-    "Programming Language :: Python :: 3.13",
-    "Topic :: System :: Networking",
-    "Topic :: Terminals",
+    "Programming Language :: Rust",
+    "Topic :: System :: Networking :: Monitoring",
 ]
-dependencies = []
-
-[project.scripts]
-blip = "blip:main"
 
 [project.urls]
 Homepage = "https://github.com/picogeeks/blip"
-Website = "https://picogeeks.com"
 Repository = "https://github.com/picogeeks/blip"
 Issues = "https://github.com/picogeeks/blip/issues"
-Changelog = "https://github.com/picogeeks/blip/releases"
 
-[tool.setuptools]
-py-modules = ["blip"]
-
-[tool.setuptools.dynamic]
-version = { attr = "blip.VERSION" }
+[tool.maturin]
+bindings = "bin"

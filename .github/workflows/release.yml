@@ -3,312 +3,146 @@ name: Release
 on:
   push:
     tags:
-      - "v*"
-  workflow_dispatch:
+      - 'v*'
 
 permissions:
-  contents: read
-
-concurrency:
-  group: release-${{ github.ref }}
-  cancel-in-progress: false
-
-env:
-  PYINSTALLER_VERSION: "6.22.3"
-  PBS_RELEASE: "20261201"
-  PBS_VERSION: "3.12.16"
+  contents: write
 
 jobs:
-  validate:
-    name: Validate release
-    runs-on: ubuntu-latest
+  build:
+    strategy:
+      matrix:
+        include:
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            asset: blip-macos-arm64
+          - os: macos-latest
+            target: x86_64-apple-darwin
+            asset: blip-macos-x86_64
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            asset: blip-linux-x86_64
+          - os: ubuntu-22.04-arm
+            target: aarch64-unknown-linux-gnu
+            asset: blip-linux-aarch64
+    runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          python-version: "3.12"
-
-      - name: Verify tag matches blip.VERSION
-        if: startsWith(github.ref, 'refs/tags/')
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+      - name: Verify tag matches Cargo.toml and pyproject.toml versions
+        shell: bash
         run: |
-          tag="${GITHUB_REF_NAME#v}"
-          tag="${tag%%-*}"
-          version="$(python -c 'import blip; print(blip.VERSION)')"
-          if [ "$tag" != "$version" ]; then
-            echo "::error::Tag v$tag does not match blip.VERSION $version"
+          TAG_VER="${GITHUB_REF_NAME#v}"
+          TAG_BASE="${TAG_VER%%-*}"
+          PKG_VER="$(awk -F '"' '/^version = / { print $2; exit }' Cargo.toml)"
+          PY_VER="$(awk -F '"' '/^version = / { print $2; exit }' pyproject.toml)"
+          if [ "$TAG_BASE" != "$PKG_VER" ] || [ "$TAG_BASE" != "$PY_VER" ]; then
+            echo "Tag $GITHUB_REF_NAME ($TAG_BASE) does not match Cargo.toml ($PKG_VER) / pyproject.toml ($PY_VER)" >&2
             exit 1
           fi
-
-      - name: Compile
-        run: python -m py_compile blip.py
-
-      - name: Enforce stdlib-only imports
-        run: python scripts/check_stdlib_only.py
-
-      - name: Check generated installer logo
-        run: python scripts/sync_install_logo.py --check
-
-      - name: SSL context loads system roots
+      - name: Build release binary
+        run: cargo build --release --target ${{ matrix.target }}
+      - name: Stage asset
         run: |
-          python - <<'PY'
-          import os
-          import ssl
-          import blip
-
-          os.environ.pop("SSL_CERT_FILE", None)
-          original = ssl.create_default_context
-          ssl.create_default_context = lambda: ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-          try:
-              ctx = blip._create_ssl_context()
-          finally:
-              ssl.create_default_context = original
-          count = len(ctx.get_ca_certs())
-          assert count > 0, "no CA certificates loaded"
-          print(f"loaded {count} CA certificates")
-          PY
-
-      - name: CLI smoke tests
-        run: |
-          python blip.py --version
-          python blip.py --help >/dev/null
-          python blip.py --history 5 --db "$RUNNER_TEMP/blip-release.db" >/dev/null
-
-  build-macos:
-    name: Build macOS (${{ matrix.arch }})
-    needs: validate
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: macos-15
-            arch: arm64
-          - runner: macos-15-intel
-            arch: x86_64
-    runs-on: ${{ matrix.runner }}
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-python@v7
+          mkdir -p dist
+          cp target/${{ matrix.target }}/release/blip dist/${{ matrix.asset }}
+          chmod +x dist/${{ matrix.asset }}
+      - uses: actions/upload-artifact@v4
         with:
-          python-version: "3.12"
+          name: ${{ matrix.asset }}
+          path: dist/${{ matrix.asset }}
 
-      - name: Install PyInstaller
-        run: python -m pip install --disable-pip-version-check "pyinstaller==${PYINSTALLER_VERSION}"
-
-      - name: Build
-        run: ./scripts/build_macos_binary.sh "${{ matrix.arch }}"
-
-      - name: Verify
-        run: |
-          file "dist/blip-macos-${{ matrix.arch }}"
-          codesign --verify --verbose=2 "dist/blip-macos-${{ matrix.arch }}"
-          "dist/blip-macos-${{ matrix.arch }}" --version
-          "dist/blip-macos-${{ matrix.arch }}" --history 5 --db "$RUNNER_TEMP/blip-macos.db" >/dev/null
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: blip-macos-${{ matrix.arch }}
-          path: dist/blip-macos-${{ matrix.arch }}
-          if-no-files-found: error
-          retention-days: 7
-
-  build-linux:
-    name: Build Linux (${{ matrix.arch }})
-    needs: validate
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: ubuntu-22.04
-            arch: x86_64
-          - runner: ubuntu-22.04-arm
-            arch: aarch64
-    runs-on: ${{ matrix.runner }}
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Build
-        run: ./scripts/build_linux_binary.sh "${{ matrix.arch }}"
-
-      - name: Verify
-        run: |
-          file "dist/blip-linux-${{ matrix.arch }}"
-          "dist/blip-linux-${{ matrix.arch }}" --version
-          "dist/blip-linux-${{ matrix.arch }}" --history 5 --db "$RUNNER_TEMP/blip-linux.db" >/dev/null
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: blip-linux-${{ matrix.arch }}
-          path: dist/blip-linux-${{ matrix.arch }}
-          if-no-files-found: error
-          retention-days: 7
-
-  release:
-    name: Publish GitHub Release
-    if: startsWith(github.ref, 'refs/tags/')
-    needs: [validate, build-macos, build-linux]
+  publish:
+    needs: build
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
         with:
-          pattern: blip-*
           path: dist
           merge-multiple: true
-
-      - name: Prepare release assets
+      - name: Generate SHA256SUMS
         run: |
-          cp install.sh dist/install.sh
-          chmod +x dist/install.sh
-          python3 scripts/checksums.py dist/blip-* --output dist/SHA256SUMS
-          ls -lh dist
-
-      - name: Create or update release
+          cd dist
+          sha256sum blip-* > SHA256SUMS
+          cp ../install.sh .
+      - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="${GITHUB_REF_NAME}"
-          prerelease=""
-          case "$tag" in
-            *-*) prerelease="--prerelease" ;;
-          esac
-
-          if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" dist/* --clobber
-            gh release edit "$tag" --draft=false $prerelease
-          else
-            gh release create "$tag" \
-              --draft \
-              --title "blip $tag" \
-              --generate-notes \
-              $prerelease
-            gh release upload "$tag" dist/* --clobber
-            gh release edit "$tag" --draft=false $prerelease
+          PRERELEASE_FLAG=""
+          if [[ "${{ github.ref_name }}" == *-* ]]; then
+            PRERELEASE_FLAG="--prerelease"
           fi
+          gh release create "${{ github.ref_name }}" \
+            dist/blip-* dist/SHA256SUMS dist/install.sh \
+            --title "${{ github.ref_name }}" \
+            --generate-notes \
+            $PRERELEASE_FLAG
+
+  wheels:
+    if: ${{ !contains(github.ref_name, '-') }}
+    strategy:
+      matrix:
+        include:
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            manylinux: ''
+          - os: macos-latest
+            target: x86_64-apple-darwin
+            manylinux: ''
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            manylinux: auto
+          - os: ubuntu-22.04-arm
+            target: aarch64-unknown-linux-gnu
+            manylinux: auto
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build wheel
+        uses: PyO3/maturin-action@v1
+        with:
+          target: ${{ matrix.target }}
+          manylinux: ${{ matrix.manylinux }}
+          args: --release --out dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheels-${{ matrix.target }}
+          path: dist/*.whl
+
+  sdist:
+    if: ${{ !contains(github.ref_name, '-') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build sdist
+        uses: PyO3/maturin-action@v1
+        with:
+          command: sdist
+          args: --out dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheels-sdist
+          path: dist/*.tar.gz
 
   publish-pypi:
-    name: Publish to PyPI
-    if: ${{ startsWith(github.ref, 'refs/tags/') && !contains(github.ref_name, '-') }}
-    needs: release
+    if: ${{ !contains(github.ref_name, '-') }}
+    needs: [publish, wheels, sdist]
     runs-on: ubuntu-latest
     environment:
       name: pypi
-      url: https://pypi.org/project/blip-speedtest/
+      url: https://pypi.org/p/blip-speedtest
     permissions:
-      contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-python@v7
+      - uses: actions/download-artifact@v4
         with:
-          python-version: "3.12"
-
-      - name: Build sdist and wheel
-        run: |
-          python -m pip install --disable-pip-version-check --upgrade build
-          python -m build
-
-      - name: Validate metadata
-        run: |
-          python -m pip install --disable-pip-version-check --upgrade twine
-          python -m twine check dist/*
-
+          pattern: wheels-*
+          path: dist
+          merge-multiple: true
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
-
-      - name: Verify the published package
-        run: |
-          version="$(python -c 'import blip; print(blip.VERSION)')"
-          python -m venv "$RUNNER_TEMP/venv"
-          installed=0
-          for attempt in $(seq 1 12); do
-            if "$RUNNER_TEMP/venv/bin/pip" install --quiet --disable-pip-version-check \
-                --no-cache-dir --index-url https://pypi.org/simple/ \
-                "blip-speedtest==${version}"; then
-              installed=1
-              break
-            fi
-            echo "PyPI index not ready yet (attempt ${attempt}/12); retrying in 10s"
-            sleep 10
-          done
-          if [ "$installed" -ne 1 ]; then
-            echo "::error::blip-speedtest ${version} was not installable from PyPI"
-            exit 1
-          fi
-          "$RUNNER_TEMP/venv/bin/blip" --version
-          "$RUNNER_TEMP/venv/bin/blip" --history 5 --db "$RUNNER_TEMP/blip-pypi.db" >/dev/null
-
-  verify-release:
-    name: Verify ${{ matrix.asset }}
-    if: startsWith(github.ref, 'refs/tags/')
-    needs: release
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: ubuntu-latest
-            asset: blip-linux-x86_64
-          - runner: ubuntu-22.04-arm
-            asset: blip-linux-aarch64
-          - runner: macos-15
-            asset: blip-macos-arm64
-          - runner: macos-15-intel
-            asset: blip-macos-x86_64
-    runs-on: ${{ matrix.runner }}
-    steps:
-      - name: Download published asset
-        run: |
-          base="https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}"
-          curl -fsSL "$base/${{ matrix.asset }}" -o "$RUNNER_TEMP/${{ matrix.asset }}"
-          curl -fsSL "$base/SHA256SUMS" -o "$RUNNER_TEMP/SHA256SUMS"
-          chmod +x "$RUNNER_TEMP/${{ matrix.asset }}"
-
-      - name: Verify checksum
-        run: |
-          cd "$RUNNER_TEMP"
-          if command -v sha256sum >/dev/null 2>&1; then
-            grep "  ${{ matrix.asset }}$" SHA256SUMS | sha256sum -c -
-          else
-            grep "  ${{ matrix.asset }}$" SHA256SUMS | shasum -a 256 -c -
-          fi
-
-      - name: Run published binary
-        run: |
-          "$RUNNER_TEMP/${{ matrix.asset }}" --version
-          "$RUNNER_TEMP/${{ matrix.asset }}" --history 5 --db "$RUNNER_TEMP/blip-published.db" >/dev/null
-
-      - name: Verify install.sh
-        run: |
-          base="https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}"
-          curl -fsSL "$base/install.sh" -o "$RUNNER_TEMP/install.sh"
-          BLIP_VERSION="$GITHUB_REF_NAME" \
-          BLIP_INSTALL_DIR="$RUNNER_TEMP/blip-bin" \
-            bash "$RUNNER_TEMP/install.sh"
-          "$RUNNER_TEMP/blip-bin/blip" --version
-          "$RUNNER_TEMP/blip-bin/blip" --history 5 --db "$RUNNER_TEMP/blip-install.db" >/dev/null
-
-      - name: Verify macOS signature
-        if: startsWith(matrix.asset, 'blip-macos-')
-        run: codesign --verify --verbose=2 "$RUNNER_TEMP/${{ matrix.asset }}"
-
-      - name: Verify glibc 2.17 compatibility (x86_64)
-        if: matrix.asset == 'blip-linux-x86_64'
-        run: |
-          docker run --rm \
-            -v "$RUNNER_TEMP/${{ matrix.asset }}:/usr/local/bin/blip:ro" \
-            ubuntu:20.04 blip --version
-          docker run --rm \
-            -v "$RUNNER_TEMP/${{ matrix.asset }}:/usr/local/bin/blip:ro" \
-            rockylinux:9 blip --version
-
-      - name: Verify glibc 2.17 compatibility (aarch64)
-        if: matrix.asset == 'blip-linux-aarch64'
-        run: |
-          docker run --rm --platform linux/arm64 \
-            -v "$RUNNER_TEMP/${{ matrix.asset }}:/usr/local/bin/blip:ro" \
-            arm64v8/ubuntu:20.04 blip --version
