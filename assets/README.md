@@ -1,15 +1,16 @@
 # `assets/` — README demo recordings
 
-These files exist **only** to generate the two GIFs embedded in the top-level
-[`README.md`](../README.md). Nothing here is imported by `blip.py`, and none of it is
-required to run `blip` — the application remains a single-file, zero-dependency script.
+These files exist **only** to generate the GIFs embedded in the top-level
+[`README.md`](../README.md). Nothing here is required to build or run `blip`.
 
 | File | Tracked | Purpose |
 | :--- | :---: | :--- |
 | `demo-tui.gif` | yes | Interactive TUI recording (live speed test + detail modal) |
 | `demo-cli.gif` | yes | CLI mode recording (`--cli`) |
+| `demo-formats.gif` | yes | Scriptable output formats recording (`--simple`, `--csv`, `--json`) |
 | `demo-tui.tape` | yes | [VHS](https://github.com/charmbracelet/vhs) script for the TUI GIF |
 | `demo-cli.tape` | yes | VHS script for the CLI GIF |
+| `demo-formats.tape` | yes | VHS script for the output formats GIF |
 | `seed_demo_db.py` | yes | Seeds a throwaway SQLite DB with fake runs so the history table and sparklines look populated |
 | `record.sh` | yes | One-command regeneration wrapper |
 | `demo.db` | **no** | Throwaway seeded database; created by `record.sh`, covered by `*.db` in `.gitignore` |

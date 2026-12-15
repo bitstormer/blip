@@ -13,7 +13,7 @@ usage() {
     cat <<'USAGE'
 Usage: ./assets/record.sh
 
-Builds the release binary, seeds assets/demo.db, and re-records both README demo GIFs with VHS.
+Builds the release binary, seeds assets/demo.db, and re-records all README demo GIFs with VHS.
 Takes no arguments.
 USAGE
 }
@@ -58,5 +58,8 @@ vhs assets/demo-tui.tape
 echo "==> Recording assets/demo-cli.gif"
 vhs assets/demo-cli.tape
 
+echo "==> Recording assets/demo-formats.gif"
+vhs assets/demo-formats.tape
+
 echo "==> Done"
-ls -lh assets/demo-tui.gif assets/demo-cli.gif
+ls -lh assets/demo-tui.gif assets/demo-cli.gif assets/demo-formats.gif

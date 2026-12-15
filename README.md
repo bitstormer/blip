@@ -80,9 +80,13 @@ blip --cli
 
 ### CLI Mode
 
-![blip headless CLI demo](assets/demo-cli.gif)
+![blip CLI mode demo](assets/demo-cli.gif)
 
-> Both recordings run in **Privacy Mode** (`--privacy`) with the **Catppuccin** theme, so ISP, location, IPs, interface, VPN, and edge node are redacted. Regenerate them locally with [`./assets/record.sh`](assets/record.sh) (requires [VHS](https://github.com/charmbracelet/vhs)).
+### Output Formats (`--simple`, `--csv`, `--json`)
+
+![blip output formats demo](assets/demo-formats.gif)
+
+> Recordings run in **Privacy Mode** (`--privacy`) with the **Catppuccin** theme, so ISP, location, IPs, interface, VPN, and edge node are redacted. Regenerate them locally with [`./assets/record.sh`](assets/record.sh) (requires [VHS](https://github.com/charmbracelet/vhs)).
 
 ---
 
