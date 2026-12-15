@@ -9,7 +9,7 @@ made with ♥ by picogeeks
 
 # blip
 
-**A fast, lightweight internet speed test utility (TUI & CLI), written in Rust.**
+**A lightweight internet speed test utility (TUI & command), written in Rust.**
 
 [![CI](https://github.com/picogeeks/blip/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/picogeeks/blip/actions/workflows/ci.yml) [![Latest release](https://img.shields.io/github/v/release/picogeeks/blip?color=00afff&label=release)](https://github.com/picogeeks/blip/releases/latest) [![MIT license](https://img.shields.io/badge/license-MIT-00d787)](https://github.com/picogeeks/blip/blob/main/LICENSE) ![macOS and Linux](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-00afff) ![Rust](https://img.shields.io/badge/rust-2021-af87ff)
 
@@ -48,18 +48,18 @@ blip --cli
 - [Installation](#installation)
   - [Quick Install](#quick-install)
   - [Package managers](#package-managers)
-  - [Updating blip](#updating-blip)
   - [From source](#from-source)
-  - [Uninstall](#uninstall)
 - [Usage](#usage)
   - [Interactive TUI](#interactive-tui)
   - [CLI Mode](#cli-mode)
   - [Output formats (`--simple`, `--csv`, `--json`, `--format`)](#output-formats---simple---csv---json---format)
   - [History](#history)
+- [Updating](#updating)
+- [Uninstall](#uninstall)
+- [Diagnostics](#diagnostics)
 - [Reference](#reference)
   - [TUI keybindings](#tui-keybindings)
   - [CLI flags](#cli-flags)
-  - [Diagnostics](#diagnostics)
   - [Payload presets](#payload-presets)
 - [Privacy Mode](#privacy-mode)
 - [Data and storage](#data-and-storage)
@@ -148,45 +148,6 @@ The installer chooses the block logo by default and only falls back to ASCII whe
 >
 > **Manual page (`Cargo` / `PyPI`):** `install.sh` installs `blip(1)` automatically. If you installed via Cargo or PyPI, you can install it with `mkdir -p ~/.local/share/man/man1 && blip --man > ~/.local/share/man/man1/blip.1` (and then run `man blip`).
 
-### Updating blip
-
-`blip` checks GitHub Releases for a newer stable version in the background and
-shows a badge in the TUI when one is available. A popup opens once for a new
-version; press `C` to copy the upgrade command, `R` to be reminded again on the
-next launch, or `Esc` to close. It stays quiet afterwards unless you ask for a
-reminder, while the badge (and `U`) remain available. The result is cached for
-24 hours; `blip` never downloads or replaces anything on its own. Source
-checkouts skip the automatic check; use `blip --check-update` there.
-
-```bash
-# Check from the CLI (scripts, cron, CI)
-blip --check-update
-
-# Check and copy the upgrade command to the clipboard
-blip --check-update --copy
-
-# Machine-readable
-blip --check-update --json
-
-# Skip the passive notice for one run
-blip --no-update-check
-```
-
-| Installed with | Upgrade command |
-| :--- | :--- |
-| Quick Install | `curl -fsSL https://github.com/picogeeks/blip/releases/latest/download/install.sh \| bash` |
-| Cargo | `cargo install --git https://github.com/picogeeks/blip --force` |
-| Source checkout | `git pull && cargo build --release` |
-| PyPI | `python3 -m pip install --user --upgrade blip-speedtest` |
-| pipx | `pipx upgrade blip-speedtest` |
-| Homebrew (planned) | `brew upgrade blip-speedtest` |
-| AUR (planned) | `yay -Syu blip-speedtest` |
-
-Set `BLIP_NO_UPDATE_CHECK=1` to disable the check permanently. During
-development, `BLIP_UPDATE_INTERVAL=0` forces a check on every launch and
-`BLIP_UPDATE_FAKE_LATEST=v9.9.9` simulates a newer release without publishing
-one. `BLIP_UPDATE_INTERVAL` accepts `30s`, `15m`, `24h`, `7d`, or raw seconds.
-
 ### From source
 
 `blip` needs a **Rust toolchain** (1.75+ / `cargo`):
@@ -203,15 +164,6 @@ Or install `blip` directly into `~/.cargo/bin`:
 ```bash
 cargo install --path .
 ```
-
-### Uninstall
-
-```bash
-curl -fsSL https://github.com/picogeeks/blip/releases/latest/download/install.sh \
-  | bash -s -- --uninstall
-```
-
-Use the same `BLIP_INSTALL_DIR` you installed to if you overrode it. Your history at `~/.blip/history.db` is intentionally left in place; run `rm -rf ~/.blip` to remove it too. If you added the install directory to your `PATH`, undo that edit manually.
 
 ---
 
@@ -319,6 +271,73 @@ History queries return `total_runs`, `shown_runs`, aggregate `stats` (average an
 
 ---
 
+## Updating
+
+`blip` checks GitHub Releases for a newer stable version in the background and
+shows a badge in the TUI when one is available. A popup opens once for a new
+version; press `C` to copy the upgrade command, `R` to be reminded again on the
+next launch, or `Esc` to close. It stays quiet afterwards unless you ask for a
+reminder, while the badge (and `U`) remain available. The result is cached for
+24 hours; `blip` never downloads or replaces anything on its own. Source
+checkouts skip the automatic check; use `blip --check-update` there.
+
+```bash
+# Check from the CLI (scripts, cron, CI)
+blip --check-update
+
+# Check and copy the upgrade command to the clipboard
+blip --check-update --copy
+
+# Machine-readable
+blip --check-update --json
+
+# Skip the passive notice for one run
+blip --no-update-check
+```
+
+| Installed with | Upgrade command |
+| :--- | :--- |
+| Quick Install | `curl -fsSL https://github.com/picogeeks/blip/releases/latest/download/install.sh \| bash` |
+| Cargo | `cargo install --git https://github.com/picogeeks/blip --force` |
+| Source checkout | `git pull && cargo build --release` |
+| PyPI | `python3 -m pip install --user --upgrade blip-speedtest` |
+| pipx | `pipx upgrade blip-speedtest` |
+| Homebrew (planned) | `brew upgrade blip-speedtest` |
+| AUR (planned) | `yay -Syu blip-speedtest` |
+
+Set `BLIP_NO_UPDATE_CHECK=1` to disable the check permanently. During
+development, `BLIP_UPDATE_INTERVAL=0` forces a check on every launch and
+`BLIP_UPDATE_FAKE_LATEST=v9.9.9` simulates a newer release without publishing
+one. `BLIP_UPDATE_INTERVAL` accepts `30s`, `15m`, `24h`, `7d`, or raw seconds.
+
+---
+
+## Uninstall
+
+```bash
+curl -fsSL https://github.com/picogeeks/blip/releases/latest/download/install.sh \
+  | bash -s -- --uninstall
+```
+
+Use the same `BLIP_INSTALL_DIR` you installed to if you overrode it. Your history at `~/.blip/history.db` is intentionally left in place; run `rm -rf ~/.blip` to remove it too. If you added the install directory to your `PATH`, undo that edit manually.
+
+---
+
+## Diagnostics
+
+```bash
+blip --doctor            # human-readable checks
+blip --doctor --json     # machine-readable
+blip --doctor --offline  # skip DNS and endpoint probes
+```
+
+`--doctor` checks the runtime, platform/install channel, TTY and terminal,
+Unicode mode, bundled TLS roots, DNS, the speed-test endpoint, SQLite
+integrity, config issues, and the update cache. It never fetches ISP or IP
+metadata, and exits non-zero if a check fails.
+
+---
+
 ## Reference
 
 ### TUI keybindings
@@ -363,19 +382,6 @@ History queries return `total_runs`, `shown_runs`, aggregate `stats` (average an
 | `--theme NAME` | `default` | Color theme (`default`, `catppuccin`, `dracula`, `tokyo-night`, `nord`, `gruvbox`, `solarized-dark`, `solarized-light`) |
 | `--no-color` / `--color` | auto | Force ANSI colors off or on |
 | `--no-unicode` / `--unicode` | auto | Force ASCII or Unicode boxes, bars, and glyphs |
-
-### Diagnostics
-
-```bash
-blip --doctor            # human-readable checks
-blip --doctor --json     # machine-readable
-blip --doctor --offline  # skip DNS and endpoint probes
-```
-
-`--doctor` checks the runtime, platform/install channel, TTY and terminal,
-Unicode mode, bundled TLS roots, DNS, the speed-test endpoint, SQLite
-integrity, config issues, and the update cache. It never fetches ISP or IP
-metadata, and exits non-zero if a check fails.
 
 ### Payload presets
 
