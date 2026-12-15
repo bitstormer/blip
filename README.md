@@ -128,10 +128,12 @@ The installer chooses the block logo by default and only falls back to ASCII whe
 
 | Method | Command | Status |
 | :--- | :--- | :--- |
-| **PyPI** (native binary wheel) | `pipx install blip-speedtest` | Available |
+| **PyPI** (`maturin` native wheel) | `pipx install blip-speedtest` | Available |
 | **Cargo** (from git) | `cargo install --git https://github.com/picogeeks/blip` | Available |
 | **Homebrew** | `brew install picogeeks/tap/blip` | Planned |
 | **AUR** | `yay -S blip-bin` | Planned |
+
+> **Release transition (`v0.6.0+`):** Releases through `v0.5.4` were Python-based (archived on the `archive/python` branch). Starting with **`v0.6.0`**, `blip` is a native Rust binary on both GitHub Releases and PyPI (packaged via [`maturin`](https://www.maturin.rs/) as a `bin` wheel). Prebuilt wheels cover macOS (`arm64`, `x86_64`) and Linux (`x86_64`, `aarch64` `manylinux`); other platforms fall back to the source distribution (`sdist`), which requires a Rust toolchain to compile. Existing `~/.blip/history.db` and `~/.blip/config.json` files upgrade seamlessly.
 
 ### Updating blip
 
@@ -162,7 +164,7 @@ blip --no-update-check
 | One-line installer | `curl -fsSL https://github.com/picogeeks/blip/releases/latest/download/install.sh \| bash` |
 | PyPI | `python3 -m pip install --user --upgrade blip-speedtest` |
 | pipx | `pipx upgrade blip-speedtest` |
-| Cargo | `cargo install blip --force` |
+| Cargo | `cargo install --git https://github.com/picogeeks/blip --force` |
 | Homebrew (planned) | `brew upgrade blip-speedtest` |
 | AUR (planned) | `yay -Syu blip-speedtest` |
 | Source checkout | `git pull && cargo build --release` |
