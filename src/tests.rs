@@ -228,3 +228,23 @@ fn test_doctor_offline() {
     let code = run_doctor(&db_path, &cfg, &issues, true, true, true);
     assert_eq!(code, 0);
 }
+
+#[test]
+fn test_man_page_renders_and_parses() {
+    use crate::cli::{render_man_page, CliArgs};
+    use crate::constants::VERSION;
+    use clap::Parser;
+
+    let args = CliArgs::try_parse_from(["blip", "--man"]).unwrap();
+    assert!(args.man);
+
+    let page = render_man_page();
+    assert!(!page.contains("@VERSION@"));
+    assert!(page.contains(&format!("blip {VERSION}")));
+    assert!(page.contains(".SH NAME"));
+    assert!(page.contains(".SH OPTIONS"));
+    assert!(page.contains(".SH TUI KEYBINDINGS"));
+    assert!(page.contains("\\-\\-man"));
+    assert!(page.contains("\\-\\-doctor"));
+    assert!(page.contains("\\-\\-privacy"));
+}

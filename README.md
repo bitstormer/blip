@@ -99,7 +99,7 @@ blip --run
 curl -fsSL https://github.com/picogeeks/blip/releases/latest/download/install.sh | bash
 ```
 
-The installer detects your OS and CPU, downloads the matching binary, verifies its SHA-256 checksum, and clears the macOS quarantine attribute. Install somewhere else, pin a release, or preview without changing anything:
+The installer detects your OS and CPU, downloads the matching binary, verifies its SHA-256 checksum, clears the macOS quarantine attribute, and installs the `blip(1)` manual page (`man blip`). Install somewhere else, pin a release, or preview without changing anything:
 
 ```bash
 # Custom install directory and a pinned release
@@ -134,6 +134,8 @@ The installer chooses the block logo by default and only falls back to ASCII whe
 | **AUR** | `yay -S blip-bin` | Planned |
 
 > **Release transition (`v0.6.0+`):** Releases through `v0.5.4` were Python-based (archived on the `archive/python` branch). Starting with **`v0.6.0`**, `blip` is a native Rust binary on both GitHub Releases and PyPI (packaged via [`maturin`](https://www.maturin.rs/) as a `bin` wheel). Prebuilt wheels cover macOS (`arm64`, `x86_64`) and Linux (`x86_64`, `aarch64` `manylinux`); other platforms fall back to the source distribution (`sdist`), which requires a Rust toolchain to compile. Existing `~/.blip/history.db` and `~/.blip/config.json` files upgrade seamlessly.
+>
+> **Manual page (`Cargo` / `PyPI`):** `install.sh` installs `blip(1)` automatically. If you installed via Cargo or PyPI, you can install it with `mkdir -p ~/.local/share/man/man1 && blip --man > ~/.local/share/man/man1/blip.1` (and then run `man blip`).
 
 ### Updating blip
 
@@ -313,6 +315,7 @@ History queries return `total_runs`, `shown_runs`, aggregate `stats` (average an
 | Flag | Default | Description |
 | :--- | :--- | :--- |
 | `-v`, `--version` | — | Show `blip` version and exit |
+| `--man` | `false` | Print the roff manual page (`blip(1)`) to `stdout` and exit |
 | `--check-update` | `false` | Check GitHub Releases for a newer version and exit |
 | `-c`, `--copy` | `false` | Copy the upgrade command to the clipboard (implies `--check-update`) |
 | `--no-update-check` | `false` | Skip the passive update notice for this run |

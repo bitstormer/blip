@@ -10,7 +10,7 @@ mod update;
 
 use clap::Parser;
 
-use crate::cli::{run_cli_check_update, run_cli_history, run_cli_test, CliArgs};
+use crate::cli::{render_man_page, run_cli_check_update, run_cli_history, run_cli_test, CliArgs};
 use crate::config::{load_config, resolve_settings, CliOverrides};
 use crate::constants::{set_unicode, size_preset_for_mb};
 use crate::doctor::run_doctor;
@@ -22,6 +22,11 @@ mod tests;
 
 fn main() {
     let args = CliArgs::parse();
+
+    if args.man {
+        print!("{}", render_man_page());
+        std::process::exit(0);
+    }
 
     let (config, config_issues) = load_config(None);
     for issue in &config_issues {

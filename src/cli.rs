@@ -30,6 +30,9 @@ pub struct CliArgs {
     #[arg(short = 'v', long = "version", action = ArgAction::Version, help = "Print version")]
     pub version: (),
 
+    #[arg(long = "man", help = "Print the roff manual page to stdout and exit")]
+    pub man: bool,
+
     #[arg(
         long = "check-update",
         help = "Check GitHub Releases for a newer version and exit"
@@ -132,6 +135,12 @@ pub struct CliArgs {
         help = "Use ASCII-only boxes, bars, and glyphs"
     )]
     pub no_unicode: bool,
+}
+
+pub const MAN_PAGE_TEMPLATE: &str = include_str!("../man/blip.1");
+
+pub fn render_man_page() -> String {
+    MAN_PAGE_TEMPLATE.replace("@VERSION@", VERSION)
 }
 
 pub struct CliPrinter {

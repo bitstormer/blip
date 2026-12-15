@@ -1,0 +1,252 @@
+.TH BLIP 1 "2026-12-16" "blip @VERSION@" "User Commands"
+.SH NAME
+blip \- fast, self-contained terminal bandwidth & latency monitor
+.SH SYNOPSIS
+.B blip
+.RI [ OPTIONS ]
+.SH DESCRIPTION
+.B blip
+is a terminal user interface (TUI) and command-line internet speed test and
+historical bandwidth monitor.
+Running
+.B blip
+with no mode flags launches the interactive TUI dashboard.
+Pass
+.B \-\-run
+(or
+.BR \-\-cli )
+for a one-shot headless test,
+.B \-\-json
+for machine-readable output,
+.B \-\-history
+to inspect saved runs, or
+.B \-\-doctor
+to diagnose runtime and network health.
+.PP
+Speed tests measure latency, download throughput, and upload throughput against
+.B speed.cloudflare.com
+and automatically fall back to alternative endpoints if Cloudflare returns an
+HTTP 403 or WAF block.
+All test history is stored locally in SQLite with zero telemetry or accounts.
+.SH OPTIONS
+.TP
+.BR \-h ", " \-\-help
+Print command-line help and exit.
+.TP
+.BR \-v ", " \-\-version
+Print version information and exit.
+.TP
+.B \-\-man
+Print this roff manual page to standard output and exit.
+.TP
+.B \-\-check\-update
+Check GitHub Releases for a newer stable version and exit.
+.TP
+.BR \-c ", " \-\-copy
+Copy the upgrade command to the clipboard (implies
+.BR \-\-check\-update ).
+.TP
+.B \-\-no\-update\-check
+Skip the passive update notice for this run.
+.TP
+.B \-\-doctor
+Diagnose runtime, platform/install channel, terminal, Unicode mode, bundled TLS
+roots, DNS, speed-test endpoint, SQLite integrity, config issues, and update
+cache; then exit.
+Never fetches ISP or public IP metadata.
+Exits non-zero if any check fails.
+.TP
+.B \-\-offline
+Skip DNS and endpoint probes in
+.BR \-\-doctor .
+.TP
+.BR \-\-run ", " \-\-cli
+Run a speed test in non-TUI CLI mode and print progress and summary to standard
+output.
+.TP
+.BI \-\-history " [N]"
+Print the most recent
+.I N
+saved test runs from SQLite to standard output (default:
+.BR 20 ;
+pass
+.B 0
+for all runs).
+.TP
+.BR \-s ", " \-\-size " " \fIMB\fR
+Select the download payload preset in megabytes:
+.B 25
+(default: 25 MB down / 10 MB up),
+.B 50
+(50 MB down / 20 MB up), or
+.B 100
+(100 MB down / 25 MB up).
+.TP
+.BR \-p ", " \-\-privacy
+Enable Privacy Mode: redact ISP, location, public/LAN IP, interface device
+name, VPN name, and edge node across all TUI, CLI, and JSON surfaces.
+.TP
+.B \-\-no\-privacy
+Disable Privacy Mode even when enabled in
+.IR config.json .
+.TP
+.B \-\-no\-save
+Do not save the CLI test result to SQLite history (CLI mode only).
+.TP
+.BI \-\-db " PATH"
+Use a custom SQLite history database path instead of
+.IR ~/.blip/history.db .
+.TP
+.B \-\-json
+Output the CLI test result (or
+.BR \-\-history ", " \-\-doctor ", " \-\-check\-update )
+as structured JSON on standard output.
+Implies
+.B \-\-run
+when no other mode flag is given.
+.TP
+.BI \-\-theme " NAME"
+Select a built-in color theme:
+.BR default ", " catppuccin ", " dracula ", " tokyo\-night ", " nord ", "
+.BR gruvbox ", " solarized\-dark ", or " solarized\-light .
+.TP
+.BR \-\-no\-color " / " \-\-color
+Force ANSI colors off or on, overriding terminal auto-detection and
+.IR config.json .
+.TP
+.BR \-\-no\-unicode " / " \-\-unicode
+Force ASCII or Unicode box-drawing, bars, sparklines, and glyphs.
+.SH TUI KEYBINDINGS
+The interactive TUI requires a terminal of at least
+.B 82x27
+characters.
+.TP
+.B R
+Start a new speed test (ignored if a test is already running); in the update
+popup, remind on next launch.
+.TP
+.B S
+Cycle payload preset
+.RB ( 25\ MB " -> " 50\ MB " -> " 100\ MB ).
+.TP
+.B Up / Down
+Browse saved runs in the test history table.
+.TP
+.B Enter
+Open the full run-details modal
+.RB ( Esc ", " Enter ", " Q ", or " C " to close; "
+.BR Left / Right " or " Up / Down " to step between runs)."
+.TP
+.B Esc
+Cancel a running test, or close an open modal.
+.TP
+.B U
+Open the upgrade modal when a newer release is available, or show update
+status.
+.TP
+.B T
+Toggle the Trends sparkline between Speed
+.RB ( down / up )
+and Latency & Jitter
+.RB ( P / J ).
+.TP
+.B C
+Cycle the active color theme in the main view; copy the upgrade command in the
+update popup.
+.TP
+.B P
+Toggle Privacy Mode.
+.TP
+.B D
+Delete the selected run from SQLite history.
+.TP
+.B Q
+Quit
+.BR blip .
+.SH CONFIGURATION
+Optional defaults are read from
+.I ~/.blip/config.json
+(override path with
+.BR BLIP_CONFIG ).
+Precedence is:
+.BR "CLI flag > environment variable > config file > terminal auto-detection > built-in default" .
+.PP
+Supported keys:
+.BR size " (25, 50, or 100),"
+.BR privacy " (boolean),"
+.BR color " (boolean),"
+.BR unicode " (boolean),"
+.BR db " (path string),"
+.BR update_interval " (seconds or e.g. \(dq24h\(dq),"
+and
+.BR theme " (theme name)."
+Unknown or invalid keys are reported on standard error and ignored.
+.SH ENVIRONMENT
+.TP
+.B BLIP_CONFIG
+Override path to
+.IR config.json .
+.TP
+.B BLIP_THEME
+Override the color theme name.
+.TP
+.B BLIP_NO_UNICODE
+Set to
+.B 1
+(or
+.BR true / yes / on )
+to force ASCII fallback output.
+.TP
+.B BLIP_NO_UPDATE_CHECK
+Set to
+.B 1
+to disable background GitHub Releases update checks.
+.TP
+.B BLIP_UPDATE_INTERVAL
+Override update check cache TTL (e.g.
+.BR 30s ", " 15m ", " 24h ", " 7d ", or raw seconds)."
+.TP
+.B NO_COLOR
+Disable ANSI color output when set.
+.SH FILES
+.TP
+.I ~/.blip/history.db
+SQLite database storing test results.
+.TP
+.I ~/.blip/config.json
+Optional JSON configuration file.
+.TP
+.I ~/.blip/update.json
+Cached GitHub Releases update-check state.
+.SH EXIT STATUS
+.TP
+.B 0
+Success.
+.TP
+.B 1
+Runtime error, network failure, or failed
+.B \-\-doctor
+check.
+.TP
+.B 130
+Speed test cancelled by the user (Ctrl-C in
+.B \-\-run
+mode).
+.SH EXAMPLES
+.TP
+Launch the interactive TUI:
+.B blip
+.TP
+Run a headless 50 MB test with Privacy Mode and JSON output (not saved):
+.B blip \-\-run \-\-size 50 \-\-privacy \-\-json \-\-no\-save
+.TP
+View the last 10 saved runs:
+.B blip \-\-history 10
+.TP
+Install or view this manual page directly:
+.B blip \-\-man > ~/.local/share/man/man1/blip.1 && man blip
+.SH AUTHORS
+Written by Soumitri Pattnaik (picogeeks.com).
+.SH REPORTING BUGS
+Report bugs at
+.IR https://github.com/picogeeks/blip/issues .

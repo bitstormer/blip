@@ -143,6 +143,7 @@ print_quick_start() {
     printf '    %s  %s\n' "$(white 'blip --doctor')"       "$(dim 'diagnose runtime and connectivity')"
     printf '    %s  %s\n' "$(white 'blip --version')"      "$(dim 'print the installed version')"
     printf '    %s  %s\n' "$(white 'blip --help')"         "$(dim 'list every option')"
+    printf '    %s  %s\n' "$(white 'man blip')"            "$(dim 'open the manual page')"
     printf '\n'
     printf '    %s\n' "$(dim 'Add --privacy to redact ISP, location, IPs, interface, and VPN.')"
 }
@@ -261,6 +262,16 @@ case "$VERSION" in
         ;;
 esac
 
+case "$INSTALL_DIR" in
+    */bin)
+        MAN_DIR="${INSTALL_DIR%/bin}/share/man"
+        ;;
+    *)
+        MAN_DIR="${XDG_DATA_HOME:-${HOME:-}/.local/share}/man"
+        ;;
+esac
+MAN_PATH="$MAN_DIR/man1/${PROG}.1"
+
 if [ "$UNINSTALL" -eq 1 ]; then
     print_header
     if [ -e "$INSTALL_DIR/$PROG" ]; then
@@ -272,6 +283,14 @@ if [ "$UNINSTALL" -eq 1 ]; then
         fi
     else
         note_row 'Not found' "blip is not installed in $INSTALL_DIR"
+    fi
+    if [ -e "$MAN_PATH" ]; then
+        if [ "$DRY_RUN" -eq 1 ]; then
+            row 'Would remove' "$MAN_PATH"
+        else
+            rm -f "$MAN_PATH"
+            ok_row 'Removed' "$MAN_PATH"
+        fi
     fi
     if [ "$DRY_RUN" -eq 1 ]; then
         printf '\n'
@@ -352,6 +371,7 @@ if [ "$DRY_RUN" -eq 1 ]; then
     row 'URL' "$ASSET_URL"
     row 'Checksums' "$SUMS_URL"
     row 'Install dir' "$INSTALL_DIR"
+    row 'Man page' "$MAN_PATH"
     if [ -e "$INSTALL_DIR/$PROG" ]; then
         row 'Installed' "$("$INSTALL_DIR/$PROG" --version 2>/dev/null || echo 'present')"
     fi
@@ -438,6 +458,14 @@ if ! install -m 0755 "$TMPDIR/$ASSET" "$INSTALL_DIR/$PROG"; then
     die "could not install to $INSTALL_DIR (set BLIP_INSTALL_DIR to a writable directory)"
 fi
 ok_row 'Installed' "$INSTALL_DIR/$PROG"
+
+if "$INSTALL_DIR/$PROG" --man > "$TMPDIR/${PROG}.1" 2>/dev/null \
+    && mkdir -p "$MAN_DIR/man1" 2>/dev/null \
+    && install -m 0644 "$TMPDIR/${PROG}.1" "$MAN_PATH" 2>/dev/null; then
+    ok_row 'Man page' "$MAN_PATH"
+else
+    note_row 'Man page' "could not write to $MAN_PATH (run: blip --man)"
+fi
 
 if [ -n "$PREV_VERSION" ] && [ "$PREV_VERSION" != "$RUN_OUTPUT" ]; then
     ok_row 'Updated' "$PREV_VERSION $SYM_ARROW $RUN_OUTPUT"
