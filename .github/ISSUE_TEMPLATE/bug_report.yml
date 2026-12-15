@@ -1,0 +1,42 @@
+name: Bug Report
+description: Report a bug or unexpected behavior in blip
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A clear description of the bug and what you expected to happen.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Run `blip ...`
+        2. Observe ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: blip version
+      description: Output of `blip --version`
+      placeholder: "blip 0.6.1"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: OS, architecture, and terminal
+      placeholder: "macOS 15 arm64, Ghostty / Linux x86_64, kitty"
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `blip --doctor --offline --no-color`
+      description: This never includes your ISP or public IP.
+      render: text

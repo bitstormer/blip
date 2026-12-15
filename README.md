@@ -478,7 +478,7 @@ cargo build --release
 
 Regenerate the README demos with [`./assets/record.sh`](assets/record.sh) after any TUI or CLI output change. Release tags, GitHub Releases, and the asset layout are documented in [`docs/RELEASING.md`](docs/RELEASING.md).
 
-Contributions are welcome. See [`AGENTS.md`](AGENTS.md) for the full project guardrails.
+Contributions are welcome! See [`CONTRIBUTING.md`](CONTRIBUTING.md) to get started, and [`SECURITY.md`](SECURITY.md) for reporting security issues.
 
 ---
 
