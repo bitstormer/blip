@@ -715,12 +715,7 @@ pub fn run_cli_test(
         out.log(&out.style("● Skipped saving (--no-save)", &["muted"]));
     }
 
-    println!(
-        "{}{}{}",
-        out.style("made with ", &["muted"]),
-        out.style("♥", &["muted"]),
-        out.style(" by picogeeks", &["muted"])
-    );
+    println!("{}", out.style("by picogeeks", &["muted"]));
 
     if check_updates {
         print_update_hint();
@@ -1044,11 +1039,6 @@ pub fn run_cli_history(
     }
 
     println!("{}", out.style(&"─".repeat(102), &["muted"]));
-    println!(
-        "{}{}{}",
-        out.style("made with ", &["muted"]),
-        out.style("♥", &["muted"]),
-        out.style(" by picogeeks", &["muted"])
-    );
+    println!("{}", out.style("by picogeeks", &["muted"]));
     0
 }

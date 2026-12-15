@@ -49,7 +49,7 @@
   - Animated status dot (`UNICODE_LOGO_DOTS = ["·", "▪", "■", "▪"]`) replaces `●` while testing.
   - 3-row animated equalizer (`pulse_bars()`) renders beside the logo during active tests (`info_x = margin + 24`, shifting `meta_x` to `info_x + 5`).
 - **Creator Signature:** Rendered directly beneath the logo on row 6:
-  - `made with ` + `♥` + ` by picogeeks` in `muted`.
+  - `by picogeeks` in `muted`.
   - Do not remove, alter, or relocate this signature unless explicitly instructed.
 - **Update Badge:** When a newer release is known, a right-aligned `↑ vX.Y.Z available · [U] upgrade` badge renders on row 6 in `warn | BOLD`. It is skipped when the terminal is too narrow (`width > 30 + badge_len`).
 

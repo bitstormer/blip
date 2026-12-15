@@ -9,16 +9,10 @@ permissions:
   contents: write
 
 jobs:
-  build:
+  build-linux:
     strategy:
       matrix:
         include:
-          - os: macos-latest
-            target: aarch64-apple-darwin
-            asset: blip-macos-arm64
-          - os: macos-latest
-            target: x86_64-apple-darwin
-            asset: blip-macos-x86_64
           - os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
             asset: blip-linux-x86_64
@@ -54,14 +48,95 @@ jobs:
         with:
           name: ${{ matrix.asset }}
           path: dist/${{ matrix.asset }}
+      - name: Build wheel
+        if: ${{ !contains(github.ref_name, '-') }}
+        uses: PyO3/maturin-action@v1
+        with:
+          target: ${{ matrix.target }}
+          manylinux: auto
+          args: --release --out dist-wheels
+      - name: Upload wheel
+        if: ${{ !contains(github.ref_name, '-') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: wheels-${{ matrix.target }}
+          path: dist-wheels/*.whl
+
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - name: Verify tag matches Cargo.toml and pyproject.toml versions
+        shell: bash
+        run: |
+          TAG_VER="${GITHUB_REF_NAME#v}"
+          TAG_BASE="${TAG_VER%%-*}"
+          PKG_VER="$(awk -F '"' '/^version = / { print $2; exit }' Cargo.toml)"
+          PY_VER="$(awk -F '"' '/^version = / { print $2; exit }' pyproject.toml)"
+          if [ "$TAG_BASE" != "$PKG_VER" ] || [ "$TAG_BASE" != "$PY_VER" ]; then
+            echo "Tag $GITHUB_REF_NAME ($TAG_BASE) does not match Cargo.toml ($PKG_VER) / pyproject.toml ($PY_VER)" >&2
+            exit 1
+          fi
+      - name: Build release binaries
+        run: |
+          cargo build --release --target aarch64-apple-darwin
+          cargo build --release --target x86_64-apple-darwin
+      - name: Stage assets
+        run: |
+          mkdir -p dist
+          cp target/aarch64-apple-darwin/release/blip dist/blip-macos-arm64
+          cp target/x86_64-apple-darwin/release/blip dist/blip-macos-x86_64
+          chmod +x dist/blip-macos-arm64 dist/blip-macos-x86_64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: blip-macos
+          path: dist/blip-macos-*
+      - name: Build arm64 wheel
+        if: ${{ !contains(github.ref_name, '-') }}
+        uses: PyO3/maturin-action@v1
+        with:
+          target: aarch64-apple-darwin
+          args: --release --out dist-wheels
+      - name: Build x86_64 wheel
+        if: ${{ !contains(github.ref_name, '-') }}
+        uses: PyO3/maturin-action@v1
+        with:
+          target: x86_64-apple-darwin
+          args: --release --out dist-wheels
+      - name: Upload wheels
+        if: ${{ !contains(github.ref_name, '-') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: wheels-macos
+          path: dist-wheels/*.whl
+
+  sdist:
+    if: ${{ !contains(github.ref_name, '-') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build sdist
+        uses: PyO3/maturin-action@v1
+        with:
+          command: sdist
+          args: --out dist-wheels
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheels-sdist
+          path: dist-wheels/*.tar.gz
 
   publish:
-    needs: build
+    needs: [build-linux, build-macos]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
+          pattern: blip-*
           path: dist
           merge-multiple: true
       - name: Generate SHA256SUMS
@@ -83,55 +158,9 @@ jobs:
             --generate-notes \
             $PRERELEASE_FLAG
 
-  wheels:
-    if: ${{ !contains(github.ref_name, '-') }}
-    strategy:
-      matrix:
-        include:
-          - os: macos-latest
-            target: aarch64-apple-darwin
-            manylinux: ''
-          - os: macos-latest
-            target: x86_64-apple-darwin
-            manylinux: ''
-          - os: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
-            manylinux: auto
-          - os: ubuntu-22.04-arm
-            target: aarch64-unknown-linux-gnu
-            manylinux: auto
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: Build wheel
-        uses: PyO3/maturin-action@v1
-        with:
-          target: ${{ matrix.target }}
-          manylinux: ${{ matrix.manylinux }}
-          args: --release --out dist
-      - uses: actions/upload-artifact@v4
-        with:
-          name: wheels-${{ matrix.target }}
-          path: dist/*.whl
-
-  sdist:
-    if: ${{ !contains(github.ref_name, '-') }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Build sdist
-        uses: PyO3/maturin-action@v1
-        with:
-          command: sdist
-          args: --out dist
-      - uses: actions/upload-artifact@v4
-        with:
-          name: wheels-sdist
-          path: dist/*.tar.gz
-
   publish-pypi:
     if: ${{ !contains(github.ref_name, '-') }}
-    needs: [publish, wheels, sdist]
+    needs: [publish, sdist]
     runs-on: ubuntu-latest
     environment:
       name: pypi
