@@ -19,7 +19,7 @@
   - `src/engine.rs` — `SpeedTestRunner`, Cloudflare/fallback speed test pipeline, macOS/Linux interface & VPN detection
   - `src/update.rs` — GitHub Releases update checker, `~/.blip/update.json` cache, install channel detection, clipboard/browser helpers
   - `src/doctor.rs` — `--doctor` runtime, terminal, TLS, DNS, endpoint, SQLite, config, and update cache diagnostics
-  - `src/cli.rs` — Headless `--run`/`--cli`, `--history`, `--check-update`, and `--json` output
+  - `src/cli.rs` — Headless `--cli` (`--simple`, `--csv`, `--json`, `--format`), `--history`, and `--check-update` output
   - `src/tui.rs` — `BlipTuiApp` (`ratatui` + `crossterm` dashboard, modals, and event loop)
   - `src/tests.rs` — Unit tests (`#[cfg(test)]`)
 - **Non-Blocking UI & Thread Safety:**
@@ -27,7 +27,7 @@
   - Guard all shared UI/telemetry state in `SpeedTestRunner` with `Arc<Mutex<RunnerState>>` and cancellation with `Arc<AtomicBool>`.
   - Guard all SQLite operations in `HistoryStore` with `Arc<Mutex<Connection>>`.
 - **Supported Platforms:** All features must work across **macOS and Linux** on both **`x86_64` and `aarch64` (`arm64`)** architectures.
-- **TUI & CLI Mode Awareness:** `blip` supports both an interactive TUI and non-TUI CLI modes (`--run`, `--history`, `--json`, `--doctor`, `--check-update`). When adding or modifying a TUI feature, evaluate whether a corresponding CLI option should also be added or updated (keeping `--json`, `--privacy`, `--no-color`, `--no-unicode`, and `--db` consistent where applicable).
+- **TUI & CLI Mode Awareness:** `blip` supports both an interactive TUI and non-TUI CLI modes (`--cli`, `--simple`, `--csv`, `--json`, `--format`, `--history`, `--doctor`, `--check-update`). When adding or modifying a TUI feature, evaluate whether a corresponding CLI option should also be added or updated (keeping `--json`, `--privacy`, `--no-color`, `--no-unicode`, and `--db` consistent where applicable).
 
 ---
 
@@ -49,7 +49,7 @@
   - Animated status dot (`UNICODE_LOGO_DOTS = ["·", "▪", "■", "▪"]`) replaces `●` while testing.
   - 3-row animated equalizer (`pulse_bars()`) renders beside the logo during active tests (`info_x = margin + 24`, shifting `meta_x` to `info_x + 5`).
 - **Creator Signature:** Rendered directly beneath the logo on row 6:
-  - `made with ` (`muted`) + `♥` (`warn | BOLD`) + ` by ` (`muted`) + `picogeeks.com` (`accent`).
+  - `made with ` + `♥` + ` by picogeeks` in `muted`.
   - Do not remove, alter, or relocate this signature unless explicitly instructed.
 - **Update Badge:** When a newer release is known, a right-aligned `↑ vX.Y.Z available · [U] upgrade` badge renders on row 6 in `warn | BOLD`. It is skipped when the terminal is too narrow (`width > 30 + badge_len`).
 
@@ -174,6 +174,6 @@ All box borders use `BorderType::Rounded` (`╭─╮│╰─╯`) in Unicode m
 - **Update Checker & Doctor Tests Must Be Offline:**
   - Unit tests must never hit the network or touch `~/.blip/history.db`, `~/.blip/config.json`, or `~/.blip/update.json`. Always use `tempfile::TempDir` for isolated paths and `--offline` for `run_doctor()`.
 - **Cancellation Guardrail:**
-  - Cancellation via `cancel_flag` must abort between chunks/reads, never save a partial run, and exit `--run` with code `130`.
+  - Cancellation via `cancel_flag` must abort between chunks/reads, never save a partial run, and exit `--cli` with code `130`.
 - **Row-Budget Check (`82x27` Minimum):**
   - Ensure that at `height = 27` (`thick_rows = 1`), the vertical layout (`1` top pad + `6` header + `6` profile + `4` cards + `3` progress/status + `1` footer = `21` rows) leaves `>= 6` rows for the `TEST HISTORY` box.

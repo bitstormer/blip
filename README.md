@@ -4,32 +4,42 @@
 ██████╗ ██║██║██╔══██╗
 ██████╔╝██║██║██████╔╝
 ╚═════╝ ╚═╝╚═╝██╔═══╝
-made with ♥ by picogeeks.com
+made with ♥ by picogeeks
 ```
 
 # blip
 
-**A fast, self-contained internet speed test TUI + CLI for your terminal.**
+**A fast, lightweight internet speed test TUI + CLI for your terminal.**
 
 [![CI](https://github.com/picogeeks/blip/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/picogeeks/blip/actions/workflows/ci.yml) [![Latest release](https://img.shields.io/github/v/release/picogeeks/blip?color=00afff&label=release)](https://github.com/picogeeks/blip/releases/latest) [![MIT license](https://img.shields.io/badge/license-MIT-00d787)](https://github.com/picogeeks/blip/blob/main/LICENSE) ![macOS and Linux](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-00afff) ![Rust](https://img.shields.io/badge/rust-2021-af87ff)
 
 ![blip interactive TUI demo](assets/demo-tui.gif)
 
+Install the native binary (macOS / Linux):
+
 ```bash
-# Install standalone binary (macOS / Linux)
 curl -fsSL https://github.com/picogeeks/blip/releases/latest/download/install.sh | bash
+```
 
-# Or build & install from source with Cargo
+Or build and install from source with Cargo:
+
+```bash
 cargo install --path .
+```
 
-# Launch the TUI, or run a one-shot CLI test
+Launch the interactive TUI, or run a one-shot CLI test:
+
+```bash
 blip
-blip --run
+```
+
+```bash
+blip --cli
 ```
 
 - **`btop`-style braille trends** — live waveforms while testing, historical `↓`/`↑` sparklines, and `[T]` for latency & jitter.
 - **8 built-in color themes** — `default`, `catppuccin`, `dracula`, `tokyo-night`, `nord`, `gruvbox`, `solarized-dark`, `solarized-light` (`[C]` or `--theme`).
-- **Self-contained native binary** — written in Rust (`ratatui`, `crossterm`, `ureq` with `rustls` + `webpki-roots`, `rusqlite` bundled) with zero runtime library dependencies.
+- **Lightweight native binary** — written in Rust (`ratatui`, `crossterm`, `ureq`, `rusqlite`) for fast startup and a small footprint.
 - **Rich connection telemetry** — ISP & ASN, edge node, TLS version, public/LAN IP, physical interface, and VPN detection.
 - **Private & local** — SQLite history on your machine, zero telemetry/accounts, and one-key Privacy Mode (`[P]` / `--privacy`).
 
@@ -39,14 +49,14 @@ blip --run
 - [Demo](#demo)
 - [Features](#features)
 - [Installation](#installation)
-  - [One-line installer](#one-line-installer)
+  - [Quick Install](#quick-install)
   - [Package managers](#package-managers)
   - [Updating blip](#updating-blip)
   - [From source](#from-source)
   - [Uninstall](#uninstall)
 - [Usage](#usage)
   - [Interactive TUI](#interactive-tui)
-  - [Headless CLI](#headless-cli)
+  - [CLI Mode](#cli-mode)
   - [JSON output](#json-output)
   - [History](#history)
 - [Reference](#reference)
@@ -68,7 +78,7 @@ blip --run
 
 ## Demo
 
-### Headless CLI
+### CLI Mode
 
 ![blip headless CLI demo](assets/demo-cli.gif)
 
@@ -78,22 +88,22 @@ blip --run
 
 ## Features
 
-- **Zero runtime dependencies.** Built in Rust with `ratatui`, `crossterm`, `clap`, `ureq` (`rustls` + `webpki-roots`), and `rusqlite` (`bundled` SQLite)—no OpenSSL or system `libsqlite3` required.
+- **Lightweight & native.** Written in Rust (`ratatui`, `crossterm`, `clap`, `ureq`, `rusqlite`) for fast startup and a small footprint.
 - **Real-time dashboard.** Watch latency, download, and upload update live with smooth eighth-block progress bars, color-coded metric cards, and `btop`-style braille trends (live waveforms during tests, plus `[T]` for latency & jitter).
 - **Color themes.** Built-in presets (`default`, `catppuccin`, `dracula`, `tokyo-night`, `nord`, `gruvbox`, `solarized-dark`, `solarized-light`) via `--theme`, `BLIP_THEME`, `config.json`, or `[C]` in the TUI.
 - **Browsable history.** Inspect any past run in a detail modal, step between runs, or delete entries without leaving the terminal.
 - **Connection awareness.** Reports ISP and ASN, location, public and LAN IP, edge node, TLS version, physical interface, and active VPN.
 - **Resilient engine.** Uses `speed.cloudflare.com` and automatically falls back to alternative endpoints if Cloudflare blocks the request.
-- **Automation friendly.** Headless `--run` and `--history` modes emit themed logs or structured JSON, with `--no-save` for throwaway checks.
+- **Automation friendly.** `--cli` and `--history` modes emit themed logs or structured `--simple` / `--csv` / `--json` output, with `--no-save` for throwaway checks.
 - **Update aware.** Checks GitHub Releases in the background and shows the upgrade command for your install method (`--check-update`; opt out with `BLIP_NO_UPDATE_CHECK`).
-- **Terminal friendly.** ASCII fallback for limited terminals, `~/.blip/config.json` defaults, and cancellable tests (`Esc` in the TUI, Ctrl-C in `--run`).
+- **Terminal friendly.** ASCII fallback for limited terminals, `~/.blip/config.json` defaults, and cancellable tests (`Esc` in the TUI, Ctrl-C in `--cli`).
 - **Self-diagnosing.** `blip --doctor` checks the runtime, terminal, TLS roots, DNS, endpoint, SQLite, and config without running a speed test.
 
 ---
 
 ## Installation
 
-### One-line installer
+### Quick Install
 
 ```bash
 curl -fsSL https://github.com/picogeeks/blip/releases/latest/download/install.sh | bash
@@ -117,8 +127,8 @@ The installer chooses the block logo by default and only falls back to ASCII whe
 
 | Platform | Architectures | Requirements |
 | :--- | :--- | :--- |
-| **macOS** | `arm64` (Apple Silicon), `x86_64` (Intel) | macOS; standalone binary |
-| **Linux** | `aarch64` (`arm64`), `x86_64` | glibc; standalone binary |
+| **macOS** | `arm64` (Apple Silicon), `x86_64` (Intel) | macOS (native binary) |
+| **Linux** | `aarch64` (`arm64`), `x86_64` | glibc (native binary) |
 
 > **macOS note:** binaries are ad-hoc signed but not notarized. The installer removes the quarantine attribute automatically. If you downloaded a binary manually and macOS blocks it, run `xattr -d com.apple.quarantine /path/to/blip`.
 >
@@ -128,8 +138,8 @@ The installer chooses the block logo by default and only falls back to ASCII whe
 
 | Method | Command | Status |
 | :--- | :--- | :--- |
-| **PyPI** (`maturin` native wheel) | `pipx install blip-speedtest` | Available |
 | **Cargo** (from git) | `cargo install --git https://github.com/picogeeks/blip` | Available |
+| **PyPI** (`maturin` native wheel) | `pipx install blip-speedtest` | Available |
 | **Homebrew** | `brew install picogeeks/tap/blip` | Planned |
 | **AUR** | `yay -S blip-bin` | Planned |
 
@@ -163,13 +173,13 @@ blip --no-update-check
 
 | Installed with | Upgrade command |
 | :--- | :--- |
-| One-line installer | `curl -fsSL https://github.com/picogeeks/blip/releases/latest/download/install.sh \| bash` |
+| Quick Install | `curl -fsSL https://github.com/picogeeks/blip/releases/latest/download/install.sh \| bash` |
+| Cargo | `cargo install --git https://github.com/picogeeks/blip --force` |
+| Source checkout | `git pull && cargo build --release` |
 | PyPI | `python3 -m pip install --user --upgrade blip-speedtest` |
 | pipx | `pipx upgrade blip-speedtest` |
-| Cargo | `cargo install --git https://github.com/picogeeks/blip --force` |
 | Homebrew (planned) | `brew upgrade blip-speedtest` |
 | AUR (planned) | `yay -Syu blip-speedtest` |
-| Source checkout | `git pull && cargo build --release` |
 
 Set `BLIP_NO_UPDATE_CHECK=1` to disable the check permanently. During
 development, `BLIP_UPDATE_INTERVAL=0` forces a check on every launch and
@@ -218,28 +228,45 @@ The dashboard shows your connection profile and edge route, three live metric ca
 
 The TUI needs a terminal of at least **82×27** characters. Smaller windows show a compact resize prompt instead of the dashboard.
 
-### Headless CLI
+### CLI Mode
 
 ```bash
 # Run a speed test and print logs plus a summary
-blip --run
+blip --cli
 
 # Use a larger payload preset (50 MB down / 20 MB up)
-blip --run --size 50
+blip --cli --size 50
 
 # Run with Privacy Mode enabled
-blip --run --privacy
+blip --cli --privacy
 
 # Test without writing to history
-blip --run --no-save
+blip --cli --no-save
 ```
 
-### JSON output
+### Output formats (`--simple`, `--csv`, `--json`, `--format`)
 
-Add `--json` for a single structured object on `stdout` (implies `--run`):
+For scripts, cron jobs, and pipelines, pass `--simple`, `--csv`, `--json`, or `--format <pretty|simple|json|csv>` (each implies `--cli`):
 
 ```bash
-blip --run --json --no-save
+# Widely adopted plain Ping / Download / Upload format
+blip --simple --no-save
+```
+
+```text
+Ping: 14.2 ms
+Download: 245.67 Mbps
+Upload: 89.12 Mbps
+```
+
+```bash
+# Single-row CSV (header + values)
+blip --csv --no-save
+```
+
+```bash
+# Structured JSON object on stdout
+blip --json --no-save
 ```
 
 ```json
@@ -269,7 +296,7 @@ blip --run --json --no-save
 }
 ```
 
-`blip --run` exits with `0` on success, `1` on failure (`{"ok": false, "error": "..."}`), and `130` when cancelled.
+`blip --cli` exits with `0` on success, `1` on failure (`{"ok": false, "error": "..."}` in `--json` mode), and `130` when cancelled.
 
 ### History
 
@@ -321,14 +348,17 @@ History queries return `total_runs`, `shown_runs`, aggregate `stats` (average an
 | `--no-update-check` | `false` | Skip the passive update notice for this run |
 | `--doctor` | `false` | Diagnose runtime, terminal, TLS, DNS, endpoint, SQLite, and config; exit |
 | `--offline` | `false` | Skip network checks in `--doctor` |
-| `--run`, `--cli` | `false` | Run a speed test in non-TUI CLI mode and print logs to `stdout` |
+| `--cli` | `false` | Run a speed test in non-TUI CLI mode and print logs to `stdout` |
+| `--simple` | `false` | Output the CLI test result in simple `Ping / Download / Upload` format (implies `--cli`) |
+| `--csv` | `false` | Output the CLI test result as CSV (implies `--cli`) |
+| `--json` | `false` | Output the CLI test result as JSON (implies `--cli`) |
+| `--format FMT` | `pretty` | Output format for CLI mode (`pretty`, `simple`, `json`, or `csv`) |
 | `--history [N]` | `20` | Print saved test history from SQLite to `stdout` (`0` for all runs) |
 | `-s`, `--size {25,50,100}` | `25` | Download payload preset in MB (`25`, `50`, or `100`) |
 | `-p`, `--privacy` | `false` | Enable Privacy Mode (redact ISP, location, IPs, device, VPN, edge) |
 | `--no-privacy` | — | Disable Privacy Mode even when the config file enables it |
 | `--no-save` | `false` | Do not save the CLI test result to SQLite history (CLI mode only) |
 | `--db PATH` | `~/.blip/history.db` | Custom path to the SQLite history database |
-| `--json` | `false` | Output the CLI test result as JSON (implies `--run`) |
 | `--theme NAME` | `default` | Color theme (`default`, `catppuccin`, `dracula`, `tokyo-night`, `nord`, `gruvbox`, `solarized-dark`, `solarized-light`) |
 | `--no-color` / `--color` | auto | Force ANSI colors off or on |
 | `--no-unicode` / `--unicode` | auto | Force ASCII or Unicode boxes, bars, and glyphs |

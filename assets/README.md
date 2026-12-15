@@ -7,7 +7,7 @@ required to run `blip` — the application remains a single-file, zero-dependenc
 | File | Tracked | Purpose |
 | :--- | :---: | :--- |
 | `demo-tui.gif` | yes | Interactive TUI recording (live speed test + detail modal) |
-| `demo-cli.gif` | yes | Headless CLI recording (`--run`) |
+| `demo-cli.gif` | yes | CLI mode recording (`--cli`) |
 | `demo-tui.tape` | yes | [VHS](https://github.com/charmbracelet/vhs) script for the TUI GIF |
 | `demo-cli.tape` | yes | VHS script for the CLI GIF |
 | `seed_demo_db.py` | yes | Seeds a throwaway SQLite DB with fake runs so the history table and sparklines look populated |

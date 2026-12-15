@@ -12,9 +12,9 @@ Running
 .B blip
 with no mode flags launches the interactive TUI dashboard.
 Pass
-.B \-\-run
+.B \-\-cli
 (or
-.BR \-\-cli )
+.BR \-\-simple ", " \-\-csv ", " \-\-json )
 for a one-shot headless test,
 .B \-\-json
 for machine-readable output,
@@ -60,9 +60,19 @@ Exits non-zero if any check fails.
 Skip DNS and endpoint probes in
 .BR \-\-doctor .
 .TP
-.BR \-\-run ", " \-\-cli
+.B \-\-cli
 Run a speed test in non-TUI CLI mode and print progress and summary to standard
 output.
+.TP
+.B \-\-simple
+Output the CLI test result in simple
+.B Ping / Download / Upload
+format (implies
+.BR \-\-cli ).
+.TP
+.B \-\-csv
+Output the CLI test result as CSV (implies
+.BR \-\-cli ).
 .TP
 .BI \-\-history " [N]"
 Print the most recent
@@ -102,8 +112,12 @@ Output the CLI test result (or
 .BR \-\-history ", " \-\-doctor ", " \-\-check\-update )
 as structured JSON on standard output.
 Implies
-.B \-\-run
+.B \-\-cli
 when no other mode flag is given.
+.TP
+.BI \-\-format " FMT"
+Output format for CLI mode:
+.BR pretty ", " simple ", " json ", or " csv .
 .TP
 .BI \-\-theme " NAME"
 Select a built-in color theme:
@@ -230,7 +244,7 @@ check.
 .TP
 .B 130
 Speed test cancelled by the user (Ctrl-C in
-.B \-\-run
+.B \-\-cli
 mode).
 .SH EXAMPLES
 .TP
@@ -238,7 +252,10 @@ Launch the interactive TUI:
 .B blip
 .TP
 Run a headless 50 MB test with Privacy Mode and JSON output (not saved):
-.B blip \-\-run \-\-size 50 \-\-privacy \-\-json \-\-no\-save
+.B blip \-\-cli \-\-size 50 \-\-privacy \-\-json \-\-no\-save
+.TP
+Run a simple speed test for scripts:
+.B blip \-\-simple \-\-no\-save
 .TP
 View the last 10 saved runs:
 .B blip \-\-history 10

@@ -10,7 +10,10 @@ mod update;
 
 use clap::Parser;
 
-use crate::cli::{render_man_page, run_cli_check_update, run_cli_history, run_cli_test, CliArgs};
+use crate::cli::{
+    render_man_page, resolve_cli_format, run_cli_check_update, run_cli_history, run_cli_test,
+    CliArgs, OutputFormat,
+};
 use crate::config::{load_config, resolve_settings, CliOverrides};
 use crate::constants::{set_unicode, size_preset_for_mb};
 use crate::doctor::run_doctor;
@@ -70,20 +73,22 @@ fn main() {
 
     let preset_idx = size_preset_for_mb(settings.size);
 
+    let as_json = args.json || args.format == Some(OutputFormat::Json);
+
     if args.doctor {
         let code = run_doctor(
             &settings.db,
             &config,
             &config_issues,
             args.offline,
-            args.json,
+            as_json,
             settings.no_color,
         );
         std::process::exit(code);
     }
 
     if args.check_update || args.copy {
-        let code = run_cli_check_update(args.json, settings.no_color, &settings.theme, args.copy);
+        let code = run_cli_check_update(as_json, settings.no_color, &settings.theme, args.copy);
         std::process::exit(code);
     }
 
@@ -92,20 +97,21 @@ fn main() {
             limit,
             settings.privacy,
             &settings.db,
-            args.json,
+            as_json,
             settings.no_color,
             &settings.theme,
         );
         std::process::exit(code);
     }
 
-    if args.run_cli || args.json {
+    if args.cli || args.simple || args.csv || args.json || args.format.is_some() {
+        let format = resolve_cli_format(&args);
         let code = run_cli_test(
             preset_idx,
             settings.privacy,
             !args.no_save,
             &settings.db,
-            args.json,
+            format,
             settings.no_color,
             &settings.theme,
             !args.no_update_check,

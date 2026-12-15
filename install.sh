@@ -101,8 +101,8 @@ print_logo() {
     printf '%s\n' "$(white "$logo_rest")"
     printf '%s%s%s %s %s\n' \
         "$C_MUTED" 'made with' "$C_RESET" \
-        "$(warn "$SYM_HEART")" \
-        "$(dim 'by ')$(accent 'picogeeks.com')"
+        "$(dim "$SYM_HEART")" \
+        "$(dim 'by picogeeks')"
 }
 
 print_header() {
@@ -137,8 +137,9 @@ note_row() {
 print_quick_start() {
     printf '  %s\n\n' "$(heading 'Quick start')"
     printf '    %s  %s\n' "$(white 'blip')"                "$(dim 'launch the interactive TUI')"
-    printf '    %s  %s\n' "$(white 'blip --run')"          "$(dim 'run a speed test in the terminal')"
-    printf '    %s  %s\n' "$(white 'blip --run --json')"   "$(dim 'print the result as JSON')"
+    printf '    %s  %s\n' "$(white 'blip --cli')"          "$(dim 'run a speed test in the terminal')"
+    printf '    %s  %s\n' "$(white 'blip --simple')"       "$(dim 'print Ping / Download / Upload only')"
+    printf '    %s  %s\n' "$(white 'blip --json')"         "$(dim 'print the result as JSON')"
     printf '    %s  %s\n' "$(white 'blip --history')"      "$(dim 'show saved test runs')"
     printf '    %s  %s\n' "$(white 'blip --doctor')"       "$(dim 'diagnose runtime and connectivity')"
     printf '    %s  %s\n' "$(white 'blip --version')"      "$(dim 'print the installed version')"

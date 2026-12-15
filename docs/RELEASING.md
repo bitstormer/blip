@@ -9,7 +9,7 @@
    cargo clippy --all-targets -- -D warnings
    cargo build --release
    ./target/release/blip --doctor --offline --no-color
-   ./target/release/blip --run --no-save --json
+   ./target/release/blip --json --no-save
    bash -n install.sh && ./install.sh --dry-run
    ```
 3. **Commit and tag:**

@@ -247,4 +247,57 @@ fn test_man_page_renders_and_parses() {
     assert!(page.contains("\\-\\-man"));
     assert!(page.contains("\\-\\-doctor"));
     assert!(page.contains("\\-\\-privacy"));
+    assert!(page.contains("\\-\\-cli"));
+    assert!(page.contains("\\-\\-simple"));
+    assert!(page.contains("\\-\\-csv"));
+    assert!(page.contains("\\-\\-format"));
+}
+
+#[test]
+fn test_cli_format_flags_and_formatters() {
+    use crate::cli::{
+        format_csv_result, format_simple_result, resolve_cli_format, CliArgs, OutputFormat,
+        ProfileFields,
+    };
+    use clap::Parser;
+
+    assert!(CliArgs::try_parse_from(["blip", "--run"]).is_err());
+
+    let cli = CliArgs::try_parse_from(["blip", "--cli"]).unwrap();
+    assert!(cli.cli);
+    assert_eq!(resolve_cli_format(&cli), OutputFormat::Pretty);
+
+    let simple = CliArgs::try_parse_from(["blip", "--simple"]).unwrap();
+    assert_eq!(resolve_cli_format(&simple), OutputFormat::Simple);
+
+    let csv = CliArgs::try_parse_from(["blip", "--csv"]).unwrap();
+    assert_eq!(resolve_cli_format(&csv), OutputFormat::Csv);
+
+    let json = CliArgs::try_parse_from(["blip", "--json"]).unwrap();
+    assert_eq!(resolve_cli_format(&json), OutputFormat::Json);
+
+    let fmt = CliArgs::try_parse_from(["blip", "--cli", "--format", "csv"]).unwrap();
+    assert_eq!(resolve_cli_format(&fmt), OutputFormat::Csv);
+
+    assert_eq!(
+        format_simple_result(14.23, 245.678, 89.1),
+        "Ping: 14.2 ms\nDownload: 245.68 Mbps\nUpload: 89.10 Mbps"
+    );
+
+    let profile = ProfileFields {
+        isp: "Acme \"Fiber\" ISP".to_string(),
+        location: "City, CC".to_string(),
+        ip: "203.0.113.10".to_string(),
+        lan_ip: "192.0.2.20".to_string(),
+        iface: "Wi-Fi (en0)".to_string(),
+        vpn: String::new(),
+        edge: "DEL (New Delhi, IN)".to_string(),
+        server: "speed.cloudflare.com".to_string(),
+        protocol: "HTTP/1.1".to_string(),
+    };
+    let csv_out = format_csv_result("2026-12-16 02:20", 14.2, 245.67, 89.12, 25.0, 10.0, &profile);
+    let lines: Vec<&str> = csv_out.lines().collect();
+    assert_eq!(lines.len(), 2);
+    assert!(lines[0].starts_with("tested_at,ping_ms,download_mbps,upload_mbps"));
+    assert!(lines[1].contains("\"Acme \"\"Fiber\"\" ISP\",\"City, CC\""));
 }

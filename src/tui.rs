@@ -546,14 +546,8 @@ impl BlipTuiApp {
         // Row 6 signature
         let sig_line = Line::from(vec![
             Span::styled("made with ", Style::default().fg(colors.muted)),
-            Span::styled(
-                glyph("heart"),
-                Style::default()
-                    .fg(colors.warn)
-                    .add_modifier(Modifier::BOLD),
-            ),
-            Span::styled(" by ", Style::default().fg(colors.muted)),
-            Span::styled("picogeeks.com", Style::default().fg(colors.accent)),
+            Span::styled(glyph("heart"), Style::default().fg(colors.muted)),
+            Span::styled(" by picogeeks", Style::default().fg(colors.muted)),
         ]);
         f.render_widget(
             Paragraph::new(sig_line),

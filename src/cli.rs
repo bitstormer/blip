@@ -4,7 +4,7 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use chrono::Local;
-use clap::{ArgAction, Parser};
+use clap::{ArgAction, Parser, ValueEnum};
 use serde::Serialize;
 
 use crate::constants::{
@@ -18,6 +18,14 @@ use crate::update::{
     auto_update_check_enabled, channel_label, check_for_update, copy_to_clipboard,
     default_update_cache_path, detect_install_channel, upgrade_command, RELEASES_URL,
 };
+
+#[derive(ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OutputFormat {
+    Pretty,
+    Simple,
+    Json,
+    Csv,
+}
 
 #[derive(Parser, Debug)]
 #[command(
@@ -62,11 +70,24 @@ pub struct CliArgs {
     pub no_update_check: bool,
 
     #[arg(
-        long = "run",
-        alias = "cli",
-        help = "Run speed test in non-TUI CLI mode and print detailed logs to stdout"
+        long = "cli",
+        help = "Run speed test in non-TUI CLI mode and print output to stdout"
     )]
-    pub run_cli: bool,
+    pub cli: bool,
+
+    #[arg(
+        long = "simple",
+        conflicts_with_all = ["csv", "json"],
+        help = "Output CLI test result in simple format (implies --cli)"
+    )]
+    pub simple: bool,
+
+    #[arg(
+        long = "csv",
+        conflicts_with_all = ["simple", "json"],
+        help = "Output CLI test result as CSV (implies --cli)"
+    )]
+    pub csv: bool,
 
     #[arg(long = "history", num_args = 0..=1, default_missing_value = "20", value_name = "N", help = "Print saved test history from SQLite to stdout (default: 20 runs, 0 for all)")]
     pub history: Option<usize>,
@@ -102,8 +123,20 @@ pub struct CliArgs {
     )]
     pub db: Option<PathBuf>,
 
-    #[arg(long = "json", help = "Output CLI test result as JSON (implies --run)")]
+    #[arg(
+        long = "json",
+        conflicts_with_all = ["simple", "csv"],
+        help = "Output CLI test result as JSON (implies --cli)"
+    )]
     pub json: bool,
+
+    #[arg(
+        long = "format",
+        value_enum,
+        value_name = "FMT",
+        help = "Output format for CLI mode (pretty, simple, json, or csv)"
+    )]
+    pub format: Option<OutputFormat>,
 
     #[arg(long = "theme", value_parser = THEME_ORDER, help = "Color theme")]
     pub theme: Option<String>,
@@ -269,25 +302,85 @@ pub fn format_profile_fields(runner: &SpeedTestRunner, privacy: bool) -> Profile
     }
 }
 
+pub fn resolve_cli_format(args: &CliArgs) -> OutputFormat {
+    if args.json {
+        OutputFormat::Json
+    } else if args.simple {
+        OutputFormat::Simple
+    } else if args.csv {
+        OutputFormat::Csv
+    } else if let Some(fmt) = args.format {
+        fmt
+    } else {
+        OutputFormat::Pretty
+    }
+}
+
+pub fn format_simple_result(ping_ms: f64, down_mbps: f64, up_mbps: f64) -> String {
+    format!(
+        "Ping: {:.1} ms\nDownload: {:.2} Mbps\nUpload: {:.2} Mbps",
+        ping_ms, down_mbps, up_mbps
+    )
+}
+
+fn csv_escape(field: &str) -> String {
+    if field.contains(',') || field.contains('"') || field.contains('\n') || field.contains('\r') {
+        format!("\"{}\"", field.replace('"', "\"\""))
+    } else {
+        field.to_string()
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn format_csv_result(
+    tested_at: &str,
+    ping_ms: f64,
+    down_mbps: f64,
+    up_mbps: f64,
+    down_mb: f64,
+    up_mb: f64,
+    profile: &ProfileFields,
+) -> String {
+    let header = "tested_at,ping_ms,download_mbps,upload_mbps,down_mb,up_mb,isp,location,ip,iface,vpn,edge";
+    let row = [
+        csv_escape(tested_at),
+        format!("{:.1}", ping_ms),
+        format!("{:.2}", down_mbps),
+        format!("{:.2}", up_mbps),
+        format!("{:.1}", down_mb),
+        format!("{:.1}", up_mb),
+        csv_escape(&profile.isp),
+        csv_escape(&profile.location),
+        csv_escape(&profile.ip),
+        csv_escape(&profile.iface),
+        csv_escape(&profile.vpn),
+        csv_escape(&profile.edge),
+    ]
+    .join(",");
+    format!("{header}\n{row}")
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn run_cli_test(
     size_preset_idx: usize,
     privacy: bool,
     save_history: bool,
     db_path: &Path,
-    as_json: bool,
+    format: OutputFormat,
     no_color: bool,
     theme: &str,
     check_updates: bool,
 ) -> i32 {
+    let is_pretty = format == OutputFormat::Pretty;
+    let is_json = format == OutputFormat::Json;
     let is_tty = std::io::stdout().is_terminal();
-    let use_color = is_tty && !no_color && std::env::var("NO_COLOR").is_err() && !as_json;
+    let use_color = is_tty && !no_color && std::env::var("NO_COLOR").is_err() && is_pretty;
     let mut out = CliPrinter::new(use_color, is_tty, theme);
 
     let preset = SIZE_PRESETS[size_preset_idx];
     let runner = SpeedTestRunner::new();
 
-    if !as_json {
+    if is_pretty {
         for line in build_logo_lines("●") {
             println!("{}", out.style(&line, &["white", "bold"]));
         }
@@ -322,7 +415,7 @@ pub fn run_cli_test(
     runner.fetch_network_meta();
     let meta = format_profile_fields(&runner, privacy);
 
-    if !as_json {
+    if is_pretty {
         out.log(&out.style("Connection Profile & Edge Route:", &["accent", "bold"]));
         let mut rows: Vec<(&str, String, &str)> = vec![
             ("ISP", meta.isp.clone(), "white"),
@@ -372,7 +465,7 @@ pub fn run_cli_test(
                     break Err(TestError::Cancelled);
                 }
                 let st = runner.snapshot();
-                if !as_json {
+                if is_pretty {
                     let phase_str = st.phase.as_str();
                     let phase_col = match st.phase {
                         TestPhase::Ping => Some("warn"),
@@ -438,7 +531,7 @@ pub fn run_cli_test(
     let res = match test_result {
         Ok(r) => r,
         Err(TestError::Cancelled) => {
-            if as_json {
+            if is_json {
                 println!(
                     "{}",
                     serde_json::to_string_pretty(&serde_json::json!({
@@ -457,7 +550,7 @@ pub fn run_cli_test(
             return 130;
         }
         Err(e) => {
-            if as_json {
+            if is_json {
                 println!(
                     "{}",
                     serde_json::to_string_pretty(&serde_json::json!({
@@ -477,7 +570,7 @@ pub fn run_cli_test(
         }
     };
 
-    if !as_json {
+    if is_pretty {
         match last_phase.as_str() {
             "ping" => out.log(&format!(
                 "{} {}",
@@ -518,24 +611,50 @@ pub fn run_cli_test(
     }
 
     let final_meta = format_profile_fields(&runner, privacy);
+    let tested_at = Local::now().format("%Y-%m-%d %H:%M").to_string();
 
-    if as_json {
-        let payload = serde_json::json!({
-            "ok": true,
-            "version": VERSION,
-            "tested_at": Local::now().format("%Y-%m-%d %H:%M").to_string(),
-            "privacy_mode": privacy,
-            "saved": save_history,
-            "db_path": if save_history { Some(db_path.to_string_lossy().to_string()) } else { None },
-            "ping_ms": (res.ping_ms * 10.0).round() / 10.0,
-            "download_mbps": (res.down_mbps * 100.0).round() / 100.0,
-            "upload_mbps": (res.up_mbps * 100.0).round() / 100.0,
-            "down_mb": (res.actual_down_mb * 10.0).round() / 10.0,
-            "up_mb": (res.actual_up_mb * 10.0).round() / 10.0,
-            "profile": final_meta,
-        });
-        println!("{}", serde_json::to_string_pretty(&payload).unwrap());
-        return 0;
+    match format {
+        OutputFormat::Json => {
+            let payload = serde_json::json!({
+                "ok": true,
+                "version": VERSION,
+                "tested_at": tested_at,
+                "privacy_mode": privacy,
+                "saved": save_history,
+                "db_path": if save_history { Some(db_path.to_string_lossy().to_string()) } else { None },
+                "ping_ms": (res.ping_ms * 10.0).round() / 10.0,
+                "download_mbps": (res.down_mbps * 100.0).round() / 100.0,
+                "upload_mbps": (res.up_mbps * 100.0).round() / 100.0,
+                "down_mb": (res.actual_down_mb * 10.0).round() / 10.0,
+                "up_mb": (res.actual_up_mb * 10.0).round() / 10.0,
+                "profile": final_meta,
+            });
+            println!("{}", serde_json::to_string_pretty(&payload).unwrap());
+            return 0;
+        }
+        OutputFormat::Simple => {
+            println!(
+                "{}",
+                format_simple_result(res.ping_ms, res.down_mbps, res.up_mbps)
+            );
+            return 0;
+        }
+        OutputFormat::Csv => {
+            println!(
+                "{}",
+                format_csv_result(
+                    &tested_at,
+                    res.ping_ms,
+                    res.down_mbps,
+                    res.up_mbps,
+                    res.actual_down_mb,
+                    res.actual_up_mb,
+                    &final_meta,
+                )
+            );
+            return 0;
+        }
+        OutputFormat::Pretty => {}
     }
 
     let box_w = 58usize;
@@ -597,11 +716,10 @@ pub fn run_cli_test(
     }
 
     println!(
-        "{}{}{}{}",
+        "{}{}{}",
         out.style("made with ", &["muted"]),
-        out.style("♥", &["warn", "bold"]),
-        out.style(" by ", &["muted"]),
-        out.style("picogeeks.com", &["accent"])
+        out.style("♥", &["muted"]),
+        out.style(" by picogeeks", &["muted"])
     );
 
     if check_updates {
@@ -927,11 +1045,10 @@ pub fn run_cli_history(
 
     println!("{}", out.style(&"─".repeat(102), &["muted"]));
     println!(
-        "{}{}{}{}",
+        "{}{}{}",
         out.style("made with ", &["muted"]),
-        out.style("♥", &["warn", "bold"]),
-        out.style(" by ", &["muted"]),
-        out.style("picogeeks.com", &["accent"])
+        out.style("♥", &["muted"]),
+        out.style(" by picogeeks", &["muted"])
     );
     0
 }
