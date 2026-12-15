@@ -9,11 +9,13 @@ made with ♥ by picogeeks
 
 # blip
 
-**A fast, lightweight internet speed test TUI + CLI for your terminal.**
+**A fast, lightweight internet speed test utility (TUI & CLI), written in Rust.**
 
 [![CI](https://github.com/picogeeks/blip/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/picogeeks/blip/actions/workflows/ci.yml) [![Latest release](https://img.shields.io/github/v/release/picogeeks/blip?color=00afff&label=release)](https://github.com/picogeeks/blip/releases/latest) [![MIT license](https://img.shields.io/badge/license-MIT-00d787)](https://github.com/picogeeks/blip/blob/main/LICENSE) ![macOS and Linux](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-00afff) ![Rust](https://img.shields.io/badge/rust-2021-af87ff)
 
 ![blip interactive TUI demo](assets/demo-tui.gif)
+
+## Quick Start
 
 Install the native binary (macOS / Linux):
 
@@ -37,15 +39,10 @@ blip
 blip --cli
 ```
 
-- **`btop`-style braille trends** — live waveforms while testing, historical `↓`/`↑` sparklines, and `[T]` for latency & jitter.
-- **8 built-in color themes** — `default`, `catppuccin`, `dracula`, `tokyo-night`, `nord`, `gruvbox`, `solarized-dark`, `solarized-light` (`[C]` or `--theme`).
-- **Lightweight native binary** — written in Rust (`ratatui`, `crossterm`, `ureq`, `rusqlite`) for fast startup and a small footprint.
-- **Rich connection telemetry** — ISP & ASN, edge node, TLS version, public/LAN IP, physical interface, and VPN detection.
-- **Private & local** — SQLite history on your machine, zero telemetry/accounts, and one-key Privacy Mode (`[P]` / `--privacy`).
-
 <details>
 <summary>Table of Contents</summary>
 
+- [Quick Start](#quick-start)
 - [Demo](#demo)
 - [Features](#features)
 - [Installation](#installation)
@@ -57,7 +54,7 @@ blip --cli
 - [Usage](#usage)
   - [Interactive TUI](#interactive-tui)
   - [CLI Mode](#cli-mode)
-  - [JSON output](#json-output)
+  - [Output formats (`--simple`, `--csv`, `--json`, `--format`)](#output-formats---simple---csv---json---format)
   - [History](#history)
 - [Reference](#reference)
   - [TUI keybindings](#tui-keybindings)
@@ -95,7 +92,7 @@ blip --cli
 - **Lightweight & native.** Written in Rust (`ratatui`, `crossterm`, `clap`, `ureq`, `rusqlite`) for fast startup and a small footprint.
 - **Real-time dashboard.** Watch latency, download, and upload update live with smooth eighth-block progress bars, color-coded metric cards, and `btop`-style braille trends (live waveforms during tests, plus `[T]` for latency & jitter).
 - **Color themes.** Built-in presets (`default`, `catppuccin`, `dracula`, `tokyo-night`, `nord`, `gruvbox`, `solarized-dark`, `solarized-light`) via `--theme`, `BLIP_THEME`, `config.json`, or `[C]` in the TUI.
-- **Browsable history.** Inspect any past run in a detail modal, step between runs, or delete entries without leaving the terminal.
+- **Browsable & private history.** Local SQLite storage with zero telemetry or accounts, a run-detail modal, and one-key Privacy Mode (`[P]` / `--privacy`).
 - **Connection awareness.** Reports ISP and ASN, location, public and LAN IP, edge node, TLS version, physical interface, and active VPN.
 - **Resilient engine.** Uses `speed.cloudflare.com` and automatically falls back to alternative endpoints if Cloudflare blocks the request.
 - **Automation friendly.** `--cli` and `--history` modes emit themed logs or structured `--simple` / `--csv` / `--json` output, with `--no-save` for throwaway checks.
