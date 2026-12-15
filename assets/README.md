@@ -6,6 +6,7 @@ These files exist **only** to generate the GIFs embedded in the top-level
 | File | Tracked | Purpose |
 | :--- | :---: | :--- |
 | `demo-tui.gif` | yes | Interactive TUI recording (live speed test + detail modal) |
+| `demo-tui.png` | yes | Static 1240×720 preview screenshot of the interactive TUI |
 | `demo-cli.gif` | yes | CLI mode recording (`--cli`) |
 | `demo-formats.gif` | yes | Scriptable output formats recording (`--simple`, `--csv`, `--json`) |
 | `demo-tui.tape` | yes | [VHS](https://github.com/charmbracelet/vhs) script for the TUI GIF |
