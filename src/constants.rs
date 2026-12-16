@@ -369,6 +369,19 @@ fn braille_level(val: Option<f64>, scale: f64, floor: f64) -> usize {
 }
 
 pub fn render_sparkline(vals: &[f64], peak: Option<f64>, floor: f64) -> String {
+    render_sparkline_inner(vals, peak, floor, false)
+}
+
+pub fn render_sparkline_live(vals: &[f64], peak: Option<f64>, floor: f64) -> String {
+    render_sparkline_inner(vals, peak, floor, true)
+}
+
+fn render_sparkline_inner(
+    vals: &[f64],
+    peak: Option<f64>,
+    floor: f64,
+    pad_end: bool,
+) -> String {
     if vals.is_empty() {
         return String::new();
     }
@@ -393,11 +406,14 @@ pub fn render_sparkline(vals: &[f64], peak: Option<f64>, floor: f64) -> String {
     }
 
     let mut padded: Vec<Option<f64>> = Vec::with_capacity(vals.len() + 1);
-    if vals.len() % 2 == 1 {
+    if !pad_end && vals.len() % 2 == 1 {
         padded.push(None);
     }
     for &v in vals {
         padded.push(Some(v));
+    }
+    if pad_end && vals.len() % 2 == 1 {
+        padded.push(None);
     }
 
     let mut out = String::with_capacity(padded.len() / 2);

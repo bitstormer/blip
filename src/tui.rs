@@ -17,7 +17,8 @@ use ratatui::{Frame, Terminal};
 
 use crate::constants::{
     build_logo_lines, format_edge_node, glyph, logo_dots, mask_iface, pulse_bars, render_sparkline,
-    render_thick_bar, split_legacy_iface_vpn, to_ascii, use_unicode, SIZE_PRESETS, VERSION,
+    render_sparkline_live, render_thick_bar, split_legacy_iface_vpn, to_ascii, use_unicode,
+    SIZE_PRESETS, VERSION,
 };
 use crate::engine::{SpeedTestRunner, TestError, TestPhase, TestResult};
 use crate::history::{HistoryRow, HistoryStore};
@@ -61,6 +62,7 @@ pub struct BlipTuiApp {
     update_info: Option<UpdateInfo>,
     update_prompted: bool,
     clipboard_msg: Option<(String, Instant)>,
+    test_started_at: Option<Instant>,
     check_updates: bool,
 }
 
@@ -115,6 +117,7 @@ impl BlipTuiApp {
             update_info: None,
             update_prompted: false,
             clipboard_msg: None,
+            test_started_at: None,
             check_updates,
         })
     }
@@ -124,6 +127,7 @@ impl BlipTuiApp {
             return;
         }
         self.testing = true;
+        self.test_started_at = Some(Instant::now());
         self.runner.reset_cancel();
         {
             let mut st = self.runner.state.lock().unwrap();
@@ -150,6 +154,7 @@ impl BlipTuiApp {
         if let Some(ref rx) = self.test_rx {
             if let Ok(res) = rx.try_recv() {
                 self.testing = false;
+                self.test_started_at = None;
                 self.test_rx = None;
                 match res {
                     Ok(r) => {
@@ -586,17 +591,19 @@ impl BlipTuiApp {
         if meta_max_w > 10 {
             let preset = SIZE_PRESETS[self.size_idx];
             if self.privacy {
-                let banner = to_ascii(&format!("{} PRIVACY MODE ACTIVE", glyph("lock")));
+                let priv_style = if self.no_color {
+                    Style::default().add_modifier(Modifier::BOLD | Modifier::REVERSED)
+                } else {
+                    Style::default()
+                        .fg(colors.select_fg)
+                        .bg(colors.warn)
+                        .add_modifier(Modifier::BOLD)
+                };
                 f.render_widget(
                     Paragraph::new(Line::from(vec![
+                        Span::styled(" PRIVACY ", priv_style),
                         Span::styled(
-                            banner,
-                            Style::default()
-                                .fg(colors.warn)
-                                .add_modifier(Modifier::BOLD),
-                        ),
-                        Span::styled(
-                            to_ascii(&format!("  • v{VERSION}")),
+                            to_ascii(&format!(" • v{VERSION}")),
                             Style::default().fg(colors.muted),
                         ),
                     ])),
@@ -608,7 +615,7 @@ impl BlipTuiApp {
                         Span::styled(format!("v{VERSION}"), Style::default().fg(colors.muted)),
                         Span::styled(to_ascii("  • "), Style::default().fg(colors.muted)),
                         Span::styled(
-                            to_ascii(&format!("{} {}", glyph("theme"), self.theme)),
+                            format!("{} {}", glyph("theme"), self.theme),
                             Style::default().fg(colors.accent),
                         ),
                     ])),
@@ -628,10 +635,10 @@ impl BlipTuiApp {
                 st.iface_summary.clone()
             };
             f.render_widget(
-                Paragraph::new(Span::styled(
-                    to_ascii(&format!("Interface: {disp_iface}")),
-                    Style::default().fg(colors.accent),
-                )),
+                Paragraph::new(Line::from(vec![
+                    Span::styled("Interface: ", Style::default().fg(colors.muted)),
+                    Span::styled(to_ascii(&disp_iface), Style::default().fg(colors.accent)),
+                ])),
                 Rect::new(meta_x, area.y + 2, meta_max_w, 1),
             );
             let disp_vpn = if st.vpn_name.is_empty() {
@@ -642,21 +649,24 @@ impl BlipTuiApp {
                 st.vpn_name.clone()
             };
             f.render_widget(
-                Paragraph::new(Span::styled(
-                    format!("VPN      : {disp_vpn}"),
-                    Style::default().fg(colors.accent),
-                )),
+                Paragraph::new(Line::from(vec![
+                    Span::styled("VPN      : ", Style::default().fg(colors.muted)),
+                    Span::styled(disp_vpn, Style::default().fg(colors.accent)),
+                ])),
                 Rect::new(meta_x, area.y + 3, meta_max_w, 1),
             );
             f.render_widget(
-                Paragraph::new(Span::styled(
-                    to_ascii(&format!(
-                        "Payload  : {} MB ↓ / {} MB ↑",
-                        preset.down_bytes / 1_000_000,
-                        preset.up_bytes / 1_000_000
-                    )),
-                    Style::default().fg(colors.muted),
-                )),
+                Paragraph::new(Line::from(vec![
+                    Span::styled("Payload  : ", Style::default().fg(colors.muted)),
+                    Span::styled(
+                        to_ascii(&format!(
+                            "{} MB ↓ / {} MB ↑",
+                            preset.down_bytes / 1_000_000,
+                            preset.up_bytes / 1_000_000
+                        )),
+                        Style::default().fg(colors.white),
+                    ),
+                ])),
                 Rect::new(meta_x, area.y + 4, meta_max_w, 1),
             );
         }
@@ -671,11 +681,16 @@ impl BlipTuiApp {
             } else {
                 " LATENCY TRENDS "
             };
+            let trends_border = if self.testing {
+                colors.accent
+            } else {
+                colors.muted
+            };
             let block = Block::default()
                 .borders(Borders::ALL)
                 .border_type(border_type)
                 .padding(Padding::horizontal(1))
-                .border_style(Style::default().fg(colors.accent))
+                .border_style(Style::default().fg(trends_border))
                 .title(Span::styled(
                     title,
                     Style::default()
@@ -685,7 +700,7 @@ impl BlipTuiApp {
             let inner_t = block.inner(trends_rect);
             f.render_widget(block, trends_rect);
 
-            let spark_w = (inner_t.width as usize).saturating_sub(11).max(6);
+            let spark_w = (inner_t.width as usize).saturating_sub(12).max(6);
             let samples_per_cell = if use_unicode() { 2 } else { 1 };
             let max_samples = spark_w * samples_per_cell;
 
@@ -715,12 +730,12 @@ impl BlipTuiApp {
                 let d_spark = if d_samples.is_empty() {
                     "waiting...".to_string()
                 } else {
-                    render_sparkline(&d_samples, Some(d_peak.max(1.0)), 0.0)
+                    render_sparkline_live(&d_samples, Some(d_peak.max(1.0)), 0.0)
                 };
                 let u_spark = if u_samples.is_empty() {
                     "waiting...".to_string()
                 } else {
-                    render_sparkline(&u_samples, Some(u_peak.max(1.0)), 0.0)
+                    render_sparkline_live(&u_samples, Some(u_peak.max(1.0)), 0.0)
                 };
                 let status_r = if st.phase == TestPhase::Ping {
                     Span::styled(
@@ -737,22 +752,22 @@ impl BlipTuiApp {
                     Line::from(vec![
                         Span::styled(to_ascii("↓ "), Style::default().fg(colors.down)),
                         Span::styled(
-                            format!("{:>w$}", d_spark, w = spark_w),
+                            format!("{:<w$}", d_spark, w = spark_w),
                             Style::default().fg(colors.down),
                         ),
                         Span::styled(
-                            format!(" max {:>3.0}", d_peak),
+                            format!(" max {:>4.0}", d_peak),
                             Style::default().fg(colors.muted),
                         ),
                     ]),
                     Line::from(vec![
                         Span::styled(to_ascii("↑ "), Style::default().fg(colors.up)),
                         Span::styled(
-                            format!("{:>w$}", u_spark, w = spark_w),
+                            format!("{:<w$}", u_spark, w = spark_w),
                             Style::default().fg(colors.up),
                         ),
                         Span::styled(
-                            format!(" max {:>3.0}", u_peak),
+                            format!(" max {:>4.0}", u_peak),
                             Style::default().fg(colors.muted),
                         ),
                     ]),
@@ -813,7 +828,7 @@ impl BlipTuiApp {
                         spans.push(Span::styled(ch.to_string(), style));
                     }
                     spans.push(Span::styled(
-                        format!(" max {:>3.0}", peak),
+                        format!(" max {:>4.0}", peak),
                         Style::default().fg(colors.muted),
                     ));
                     Line::from(spans)
@@ -894,12 +909,14 @@ impl BlipTuiApp {
                 lines.push(Line::from(cursor_spans));
                 f.render_widget(Paragraph::new(lines), inner_t);
             } else {
+                let empty_y = inner_t.y + inner_t.height / 2;
                 f.render_widget(
                     Paragraph::new(Span::styled(
                         "No history yet",
                         Style::default().fg(colors.muted),
-                    )),
-                    inner_t,
+                    ))
+                    .alignment(Alignment::Center),
+                    Rect::new(inner_t.x, empty_y, inner_t.width, 1),
                 );
             }
         }
@@ -960,7 +977,7 @@ impl BlipTuiApp {
             .borders(Borders::ALL)
             .border_type(border_type)
             .padding(Padding::horizontal(1))
-            .border_style(Style::default().fg(colors.white))
+            .border_style(Style::default().fg(colors.muted))
             .title(Span::styled(
                 " CONNECTION PROFILE ",
                 Style::default()
@@ -1004,7 +1021,7 @@ impl BlipTuiApp {
             .borders(Borders::ALL)
             .border_type(border_type)
             .padding(Padding::horizontal(1))
-            .border_style(Style::default().fg(colors.accent))
+            .border_style(Style::default().fg(colors.muted))
             .title(Span::styled(
                 " EDGE & ROUTE ",
                 Style::default()
@@ -1069,6 +1086,28 @@ impl BlipTuiApp {
             .split(area);
         let preset = SIZE_PRESETS[self.size_idx];
 
+        let matching: Vec<&HistoryRow> = self
+            .rows
+            .iter()
+            .filter(|r| {
+                let (ci, cv) = split_legacy_iface_vpn(&r.iface, &r.vpn);
+                ci == st.iface_summary
+                    && cv == st.vpn_name
+                    && (st.isp.is_empty() || r.isp == st.isp)
+            })
+            .collect();
+        let has_hist = matching.len() >= 2 || (self.testing && !matching.is_empty());
+        let (avg_p, avg_d, avg_u) = if has_hist {
+            let n = matching.len() as f64;
+            (
+                matching.iter().map(|r| r.ping_ms).sum::<f64>() / n,
+                matching.iter().map(|r| r.download_mbps).sum::<f64>() / n,
+                matching.iter().map(|r| r.upload_mbps).sum::<f64>() / n,
+            )
+        } else {
+            (0.0, 0.0, 0.0)
+        };
+
         let cards = [
             (
                 "LATENCY",
@@ -1076,6 +1115,8 @@ impl BlipTuiApp {
                 "ms",
                 colors.warn,
                 st.phase == TestPhase::Ping,
+                avg_p,
+                true,
             ),
             (
                 &format!("DOWNLOAD ({} MB)", preset.down_bytes / 1_000_000),
@@ -1083,6 +1124,8 @@ impl BlipTuiApp {
                 "Mbps",
                 colors.down,
                 st.phase == TestPhase::Download,
+                avg_d,
+                false,
             ),
             (
                 &format!("UPLOAD ({} MB)", preset.up_bytes / 1_000_000),
@@ -1090,33 +1133,103 @@ impl BlipTuiApp {
                 "Mbps",
                 colors.up,
                 st.phase == TestPhase::Upload,
+                avg_u,
+                false,
             ),
         ];
 
-        for (idx, (title, val, unit, col, active)) in cards.iter().enumerate() {
+        for (idx, (title, val, unit, col, active, avg, is_latency)) in cards.iter().enumerate() {
             let title_txt = if *active {
                 to_ascii(&format!(" ▸ {title} "))
             } else {
                 format!(" {title} ")
             };
-            let mut bstyle = Style::default().fg(*col);
+            let border_style = if *active {
+                Style::default().fg(*col).add_modifier(Modifier::BOLD)
+            } else {
+                Style::default().fg(colors.muted)
+            };
+            let mut title_style = Style::default().fg(*col);
             if *active {
-                bstyle = bstyle.add_modifier(Modifier::BOLD);
+                title_style = title_style.add_modifier(Modifier::BOLD);
             }
             let block = Block::default()
                 .borders(Borders::ALL)
                 .border_type(border_type)
-                .border_style(bstyle)
-                .title(Span::styled(title_txt, bstyle));
+                .border_style(border_style)
+                .title(Span::styled(title_txt, title_style));
+
+            let is_placeholder = val.as_str() == "---";
+            let val_style = if is_placeholder {
+                Style::default().fg(colors.muted)
+            } else {
+                Style::default().fg(*col).add_modifier(Modifier::BOLD)
+            };
             let val_line = Line::from(vec![
-                Span::styled(
-                    (*val).as_str(),
-                    Style::default().fg(*col).add_modifier(Modifier::BOLD),
-                ),
+                Span::styled((*val).as_str(), val_style),
                 Span::styled(format!(" {unit}"), Style::default().fg(colors.muted)),
             ]);
+
+            let live_samples: Option<&[f64]> = if *active && !*is_latency {
+                if st.phase == TestPhase::Download && !st.live_down_samples.is_empty() {
+                    Some(&st.live_down_samples)
+                } else if st.phase == TestPhase::Upload && !st.live_up_samples.is_empty() {
+                    Some(&st.live_up_samples)
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+
+            let sub_line = if *active && *is_latency {
+                Line::from(Span::styled(
+                    "measuring...",
+                    Style::default().fg(colors.muted),
+                ))
+            } else if let Some(samples) = live_samples {
+                let max_cells = (cols[idx * 2].width as usize).saturating_sub(6).clamp(6, 18);
+                let per_cell = if use_unicode() { 2 } else { 1 };
+                let take_n = max_cells * per_cell;
+                let slice = if samples.len() > take_n {
+                    &samples[samples.len() - take_n..]
+                } else {
+                    samples
+                };
+                let peak = slice.iter().copied().fold(0.0_f64, f64::max).max(1.0);
+                let spark = render_sparkline_live(slice, Some(peak), 0.0);
+                Line::from(Span::styled(
+                    format!("{spark:<max_cells$}"),
+                    Style::default().fg(*col),
+                ))
+            } else if has_hist && !is_placeholder && *avg > 0.0 {
+                if let Ok(cur) = val.parse::<f64>() {
+                    if *is_latency {
+                        Line::from(Span::styled(
+                            format!("avg {avg:.1} ms"),
+                            Style::default().fg(colors.muted),
+                        ))
+                    } else {
+                        let diff_pct = ((cur - *avg) / *avg) * 100.0;
+                        let delta_col = if diff_pct >= 0.0 {
+                            colors.down
+                        } else {
+                            colors.muted
+                        };
+                        Line::from(Span::styled(
+                            format!("{diff_pct:+.0}% vs avg"),
+                            Style::default().fg(delta_col),
+                        ))
+                    }
+                } else {
+                    Line::from("")
+                }
+            } else {
+                Line::from("")
+            };
+
             f.render_widget(
-                Paragraph::new(val_line)
+                Paragraph::new(vec![val_line, sub_line])
                     .alignment(Alignment::Center)
                     .block(block),
                 cols[idx * 2],
@@ -1132,9 +1245,6 @@ impl BlipTuiApp {
         colors: &TuiColors,
     ) {
         let thick_rows = if area.height >= 3 { 2 } else { 1 };
-        let bar_w = area.width.saturating_sub(6) as usize;
-        let bar_str = render_thick_bar(bar_w, st.progress);
-        let pct = format!(" {:>3}%", (st.progress * 100.0) as i32);
         let bar_col = match st.phase {
             TestPhase::Ping => colors.warn,
             TestPhase::Download => colors.down,
@@ -1143,21 +1253,40 @@ impl BlipTuiApp {
             TestPhase::Error => colors.warn,
             TestPhase::Idle => colors.muted,
         };
-        for r in 0..thick_rows {
-            let mut spans = vec![Span::styled(bar_str.clone(), Style::default().fg(bar_col))];
-            if r + 1 == thick_rows {
-                spans.push(Span::styled(
-                    pct.clone(),
-                    Style::default().fg(bar_col).add_modifier(Modifier::BOLD),
-                ));
-            }
+        if st.phase == TestPhase::Idle && st.progress <= 0.0 {
+            let rule = to_ascii(&"─".repeat(area.width as usize));
             f.render_widget(
-                Paragraph::new(Line::from(spans)),
-                Rect::new(area.x, area.y + r, area.width, 1),
+                Paragraph::new(Span::styled(rule, Style::default().fg(colors.muted))),
+                Rect::new(area.x, area.y + thick_rows - 1, area.width, 1),
             );
+        } else {
+            let bar_w = area.width.saturating_sub(6) as usize;
+            let bar_str = render_thick_bar(bar_w, st.progress);
+            let pct = format!(" {:>3}%", (st.progress * 100.0) as i32);
+            for r in 0..thick_rows {
+                let mut spans = vec![Span::styled(bar_str.clone(), Style::default().fg(bar_col))];
+                if r + 1 == thick_rows {
+                    spans.push(Span::styled(
+                        pct.clone(),
+                        Style::default().fg(bar_col).add_modifier(Modifier::BOLD),
+                    ));
+                }
+                f.render_widget(
+                    Paragraph::new(Line::from(spans)),
+                    Rect::new(area.x, area.y + r, area.width, 1),
+                );
+            }
         }
 
         let dot = if self.testing { "◉" } else { "●" };
+        let elapsed_str = if self.testing {
+            self.test_started_at
+                .map(|t| format!("{:.1}s", t.elapsed().as_secs_f64()))
+                .unwrap_or_default()
+        } else {
+            String::new()
+        };
+        let status_y = area.y + thick_rows;
         let status_line = Line::from(vec![
             Span::styled(
                 to_ascii(&format!("{dot} ")),
@@ -1167,8 +1296,15 @@ impl BlipTuiApp {
         ]);
         f.render_widget(
             Paragraph::new(status_line),
-            Rect::new(area.x, area.y + thick_rows, area.width, 1),
+            Rect::new(area.x, status_y, area.width, 1),
         );
+        if !elapsed_str.is_empty() && area.width as usize > elapsed_str.len() + 2 {
+            let ew = elapsed_str.len() as u16;
+            f.render_widget(
+                Paragraph::new(Span::styled(elapsed_str, Style::default().fg(colors.muted))),
+                Rect::new(area.x + area.width.saturating_sub(ew), status_y, ew, 1),
+            );
+        }
     }
 
     fn render_history(
@@ -1178,24 +1314,6 @@ impl BlipTuiApp {
         colors: &TuiColors,
         border_type: BorderType,
     ) {
-        let block = Block::default()
-            .borders(Borders::ALL)
-            .border_type(border_type)
-            .padding(Padding::horizontal(1))
-            .border_style(Style::default().fg(colors.muted))
-            .title(Span::styled(
-                " TEST HISTORY ",
-                Style::default()
-                    .fg(colors.white)
-                    .add_modifier(Modifier::BOLD),
-            ));
-        let inner = block.inner(area);
-        f.render_widget(block, area);
-
-        if inner.height < 3 {
-            return;
-        }
-
         let avg_d = if self.rows.is_empty() {
             0.0
         } else {
@@ -1212,51 +1330,106 @@ impl BlipTuiApp {
             .map(|r| r.download_mbps)
             .fold(0.0_f64, f64::max);
 
-        let stats = Line::from(vec![
+        let stats_title = Line::from(vec![
             Span::styled(
-                format!("Runs: {}", self.rows.len()),
+                format!(" {} runs", self.rows.len()),
                 Style::default()
                     .fg(colors.white)
                     .add_modifier(Modifier::BOLD),
             ),
-            Span::styled(to_ascii("  •  "), Style::default().fg(colors.muted)),
+            Span::styled(to_ascii(" • "), Style::default().fg(colors.muted)),
             Span::styled(
-                to_ascii(&format!("Avg ↓: {avg_d:.2} Mbps")),
-                Style::default()
-                    .fg(colors.down)
-                    .add_modifier(Modifier::BOLD),
-            ),
-            Span::styled(to_ascii("  •  "), Style::default().fg(colors.muted)),
-            Span::styled(
-                to_ascii(&format!("Avg ↑: {avg_u:.2} Mbps")),
-                Style::default().fg(colors.up).add_modifier(Modifier::BOLD),
-            ),
-            Span::styled(to_ascii("  •  "), Style::default().fg(colors.muted)),
-            Span::styled(
-                to_ascii(&format!("Peak ↓: {peak_d:.2} Mbps")),
+                to_ascii(&format!("avg ↓{avg_d:.1}")),
                 Style::default().fg(colors.down),
             ),
-        ]);
-        f.render_widget(
-            Paragraph::new(stats),
-            Rect::new(inner.x, inner.y, inner.width, 1),
-        );
+            Span::styled(" ", Style::default()),
+            Span::styled(
+                to_ascii(&format!("↑{avg_u:.1}")),
+                Style::default().fg(colors.up),
+            ),
+            Span::styled(to_ascii(" • "), Style::default().fg(colors.muted)),
+            Span::styled(
+                to_ascii(&format!("peak ↓{peak_d:.1} Mbps ")),
+                Style::default().fg(colors.down),
+            ),
+        ])
+        .alignment(Alignment::Right);
 
-        let hdr = format!(
-            "{:>3}  {:<16}  {:>8}  {:>11}  {:>11}  {:>7}  {:<12}  {:<6}  {}",
-            "#", "Date & Time", "Ping", "Down", "Up", "Size", "Interface", "VPN", "ISP & Location"
-        );
+        let mut block = Block::default()
+            .borders(Borders::ALL)
+            .border_type(border_type)
+            .padding(Padding::horizontal(1))
+            .border_style(Style::default().fg(colors.muted))
+            .title(Span::styled(
+                " TEST HISTORY ",
+                Style::default()
+                    .fg(colors.white)
+                    .add_modifier(Modifier::BOLD),
+            ))
+            .title_top(stats_title);
+
+        let est_list_h = area.height.saturating_sub(4) as usize;
+        if self.rows.len() > est_list_h && est_list_h > 0 {
+            let start = (self.scroll_offset + 1).min(self.rows.len());
+            let end = (self.scroll_offset + est_list_h).min(self.rows.len());
+            block = block.title_bottom(
+                Line::from(Span::styled(
+                    to_ascii(&format!(" {start}–{end} / {} ", self.rows.len())),
+                    Style::default().fg(colors.muted),
+                ))
+                .alignment(Alignment::Right),
+            );
+        }
+
+        let inner = block.inner(area);
+        f.render_widget(block, area);
+
+        if inner.height < 2 {
+            return;
+        }
+
+        let compact = inner.width < 100;
+        let show_vpn = self
+            .rows
+            .iter()
+            .any(|r| !split_legacy_iface_vpn(&r.iface, &r.vpn).1.is_empty());
+        let peak_id = self
+            .rows
+            .iter()
+            .max_by(|a, b| a.download_mbps.total_cmp(&b.download_mbps))
+            .map(|r| r.id);
+
+        let mut hdr = if compact {
+            format!(
+                "  {:>3}  {:<11}  {:>8}  {:>9}  {:>9}  {:<12}",
+                "#", "Date", "Ping", "Down", "Up", "Interface"
+            )
+        } else {
+            format!(
+                "  {:>3}  {:<16}  {:>8}  {:>12}  {:>12}  {:>7}  {:<12}",
+                "#", "Date & Time", "Ping", "Down", "Up", "Size", "Interface"
+            )
+        };
+        if show_vpn {
+            hdr.push_str(&format!("  {:<6}", "VPN"));
+        }
+        hdr.push_str("  ISP & Location");
+        let hdr_len = hdr.chars().count();
+        if (inner.width as usize) > hdr_len {
+            hdr.push_str(&" ".repeat((inner.width as usize) - hdr_len));
+        }
+
         f.render_widget(
             Paragraph::new(Span::styled(
                 hdr,
                 Style::default()
                     .fg(colors.muted)
-                    .add_modifier(Modifier::BOLD),
+                    .add_modifier(Modifier::BOLD | Modifier::UNDERLINED),
             )),
-            Rect::new(inner.x, inner.y + 1, inner.width, 1),
+            Rect::new(inner.x, inner.y, inner.width, 1),
         );
 
-        let list_h = inner.height.saturating_sub(3) as usize;
+        let list_h = inner.height.saturating_sub(2) as usize;
         if self.selected_idx < self.scroll_offset {
             self.scroll_offset = self.selected_idx;
         } else if list_h > 0 && self.selected_idx >= self.scroll_offset + list_h {
@@ -1272,6 +1445,7 @@ impl BlipTuiApp {
         {
             let actual_idx = self.scroll_offset + vis_idx;
             let selected = actual_idx == self.selected_idx;
+            let is_peak = peak_id == Some(row.id) && self.rows.len() > 1;
             let (clean_iface, clean_vpn) = split_legacy_iface_vpn(&row.iface, &row.vpn);
 
             let disp_iface = if self.privacy {
@@ -1286,110 +1460,185 @@ impl BlipTuiApp {
             } else {
                 clean_vpn
             };
-            let disp_isp_loc = if self.privacy {
+            let disp_isp_loc_raw = if self.privacy {
                 "░░░░░░░░░░░░ (░░░░░░░░░░░░)".to_string()
             } else {
                 format!("{} ({})", row.isp, row.location)
             };
 
-            let row_rect = Rect::new(inner.x, inner.y + 2 + vis_idx as u16, inner.width, 1);
-            if selected {
-                let text = format!(
-                    "{:>3}  {:<16}  {:>5.1} ms  {:>6.2} Mbps  {:>6.2} Mbps  {:>3.0}/{:<3.0}  {:<12}  {:<6}  {}",
-                    row.id,
-                    row.tested_at,
-                    row.ping_ms,
-                    row.download_mbps,
-                    row.upload_mbps,
-                    row.down_mb,
-                    row.up_mb,
-                    disp_iface.chars().take(12).collect::<String>(),
-                    disp_vpn.chars().take(6).collect::<String>(),
-                    disp_isp_loc
-                );
-                f.render_widget(
-                    Paragraph::new(Span::styled(
-                        text,
-                        Style::default()
-                            .fg(colors.select_fg)
-                            .bg(colors.select_bg)
-                            .add_modifier(Modifier::BOLD),
-                    )),
-                    row_rect,
-                );
+            let row_rect = Rect::new(inner.x, inner.y + 1 + vis_idx as u16, inner.width, 1);
+            let iface_col: String = disp_iface.chars().take(12).collect();
+            let vpn_col: String = disp_vpn.chars().take(6).collect();
+            let (prefix, prefix_col) = if selected {
+                (to_ascii("▸ "), colors.accent)
+            } else if is_peak {
+                (
+                    if use_unicode() { "★ " } else { "* " }.to_string(),
+                    colors.warn,
+                )
             } else {
-                let line = Line::from(vec![
-                    Span::styled(
-                        format!("{:>3}  ", row.id),
-                        Style::default().fg(colors.muted),
-                    ),
-                    Span::styled(
-                        format!("{:<16}  ", row.tested_at),
-                        Style::default().fg(colors.white),
-                    ),
-                    Span::styled(
-                        format!("{:>5.1} ms  ", row.ping_ms),
-                        Style::default().fg(colors.warn),
-                    ),
-                    Span::styled(
-                        format!("{:>6.2} Mbps  ", row.download_mbps),
-                        Style::default()
-                            .fg(colors.down)
-                            .add_modifier(Modifier::BOLD),
-                    ),
-                    Span::styled(
-                        format!("{:>6.2} Mbps  ", row.upload_mbps),
-                        Style::default().fg(colors.up).add_modifier(Modifier::BOLD),
-                    ),
-                    Span::styled(
-                        format!("{:>3.0}/{:<3.0}  ", row.down_mb, row.up_mb),
-                        Style::default().fg(colors.muted),
-                    ),
-                    Span::styled(
-                        format!("{:<12}  ", disp_iface.chars().take(12).collect::<String>()),
-                        Style::default().fg(colors.accent),
-                    ),
-                    Span::styled(
-                        format!("{:<6}  ", disp_vpn.chars().take(6).collect::<String>()),
-                        Style::default().fg(colors.accent),
-                    ),
-                    Span::styled(disp_isp_loc, Style::default().fg(colors.white)),
-                ]);
-                f.render_widget(Paragraph::new(line), row_rect);
+                ("  ".to_string(), colors.muted)
+            };
+
+            let style_cell = |fg: ratatui::style::Color, bold: bool| -> Style {
+                let mut s = if selected {
+                    let eff_fg = if self.no_color { colors.select_fg } else { fg };
+                    Style::default().fg(eff_fg).bg(colors.select_bg)
+                } else {
+                    Style::default().fg(fg)
+                };
+                if bold {
+                    s = s.add_modifier(Modifier::BOLD);
+                }
+                s
+            };
+
+            let fmt_speed = |mbps: f64| -> String {
+                if compact {
+                    if mbps >= 1000.0 {
+                        format!("{:>6.1} M ", mbps)
+                    } else {
+                        format!("{:>6.2} M ", mbps)
+                    }
+                } else if mbps >= 1000.0 {
+                    format!("{:>7.1} Mbps  ", mbps)
+                } else {
+                    format!("{:>7.2} Mbps  ", mbps)
+                }
+            };
+
+            let mut cols_data: Vec<(String, Style)> = vec![
+                (prefix, style_cell(prefix_col, selected)),
+                (format!("{:>3}  ", row.id), style_cell(colors.muted, false)),
+            ];
+
+            let (date_part, time_part) = if let Some((d, t)) = row.tested_at.split_once(' ') {
+                let short_d = if compact && d.len() >= 10 {
+                    &d[5..]
+                } else {
+                    d
+                };
+                (short_d.to_string(), format!(" {t}  "))
+            } else {
+                (String::new(), format!("{:<16}  ", row.tested_at))
+            };
+            if !date_part.is_empty() {
+                cols_data.push((date_part, style_cell(colors.muted, false)));
             }
+            cols_data.push((time_part, style_cell(colors.white, selected)));
+
+            cols_data.push((
+                format!("{:>5.1} ms  ", row.ping_ms),
+                style_cell(colors.warn, false),
+            ));
+            cols_data.push((fmt_speed(row.download_mbps), style_cell(colors.down, true)));
+            cols_data.push((fmt_speed(row.upload_mbps), style_cell(colors.up, true)));
+            if !compact {
+                cols_data.push((
+                    format!("{:>3.0}/{:<3.0}  ", row.down_mb, row.up_mb),
+                    style_cell(colors.muted, false),
+                ));
+            }
+            cols_data.push((
+                format!("{iface_col:<12}  "),
+                style_cell(colors.accent, false),
+            ));
+            if show_vpn {
+                cols_data.push((format!("{vpn_col:<6}  "), style_cell(colors.accent, false)));
+            }
+
+            let prefix_w: usize = cols_data.iter().map(|(s, _)| s.chars().count()).sum();
+            let max_isp_w = (inner.width as usize).saturating_sub(prefix_w);
+            let disp_isp_loc = if max_isp_w > 1 && disp_isp_loc_raw.chars().count() > max_isp_w {
+                let ell = if use_unicode() { "…" } else { "..." };
+                let ell_w = ell.chars().count();
+                let cut: String = disp_isp_loc_raw
+                    .chars()
+                    .take(max_isp_w.saturating_sub(ell_w))
+                    .collect();
+                format!("{cut}{ell}")
+            } else {
+                disp_isp_loc_raw
+            };
+            cols_data.push((disp_isp_loc, style_cell(colors.white, selected)));
+
+            let used_w: usize = cols_data.iter().map(|(s, _)| s.chars().count()).sum();
+            let mut spans: Vec<Span<'static>> = cols_data
+                .into_iter()
+                .map(|(s, st)| Span::styled(s, st))
+                .collect();
+            if selected && (inner.width as usize) > used_w {
+                spans.push(Span::styled(
+                    " ".repeat((inner.width as usize) - used_w),
+                    Style::default().bg(colors.select_bg),
+                ));
+            }
+            f.render_widget(Paragraph::new(Line::from(spans)), row_rect);
+        }
+
+        if self.rows.is_empty() && list_h > 0 {
+            let empty_y = inner.y + 1 + (list_h as u16 / 2);
+            f.render_widget(
+                Paragraph::new(Span::styled(
+                    "No speed tests recorded yet — press [R] to start",
+                    Style::default().fg(colors.muted),
+                ))
+                .alignment(Alignment::Center),
+                Rect::new(inner.x, empty_y, inner.width, 1),
+            );
         }
 
         // Bottom preview bar inside history box
         if let Some(sel) = self.rows.get(self.selected_idx) {
             let (ci, cv) = split_legacy_iface_vpn(&sel.iface, &sel.vpn);
-            let preview = if self.privacy {
-                format!(
-                    "Selected: ░░░░░░░░░░░░ • ░░░ (░░░░░░░░░░) • {}{}",
-                    mask_iface(&ci),
-                    if cv.is_empty() {
-                        ""
-                    } else {
-                        " • VPN: ░░░"
-                    }
-                )
+            let sep = Span::styled(to_ascii(" • "), Style::default().fg(colors.muted));
+            let mut preview_spans = vec![Span::styled(
+                "Selected: ",
+                Style::default().fg(colors.muted),
+            )];
+            if self.privacy {
+                preview_spans.push(Span::styled(
+                    "░░░░░░░░░░░░",
+                    Style::default().fg(colors.warn),
+                ));
+                preview_spans.push(sep.clone());
+                preview_spans.push(Span::styled(
+                    "░░░ (░░░░░░░░░░)",
+                    Style::default().fg(colors.warn),
+                ));
+                preview_spans.push(sep.clone());
+                preview_spans.push(Span::styled(
+                    to_ascii(&mask_iface(&ci)),
+                    Style::default().fg(colors.accent),
+                ));
+                if !cv.is_empty() {
+                    preview_spans.push(sep);
+                    preview_spans.push(Span::styled("VPN: ", Style::default().fg(colors.muted)));
+                    preview_spans.push(Span::styled("░░░", Style::default().fg(colors.warn)));
+                }
             } else {
-                format!(
-                    "Selected: {} • {} • {}{}",
-                    sel.isp,
-                    format_edge_node(&sel.edge, false),
-                    ci,
-                    if cv.is_empty() {
-                        String::new()
-                    } else {
-                        format!(" • VPN: {cv}")
-                    }
-                )
-            };
+                preview_spans.push(Span::styled(
+                    sel.isp.clone(),
+                    Style::default().fg(colors.white),
+                ));
+                preview_spans.push(sep.clone());
+                preview_spans.push(Span::styled(
+                    to_ascii(&format_edge_node(&sel.edge, false)),
+                    Style::default().fg(colors.accent),
+                ));
+                preview_spans.push(sep.clone());
+                preview_spans.push(Span::styled(
+                    to_ascii(&ci),
+                    Style::default().fg(colors.accent),
+                ));
+                if !cv.is_empty() {
+                    preview_spans.push(sep);
+                    preview_spans.push(Span::styled("VPN: ", Style::default().fg(colors.muted)));
+                    preview_spans.push(Span::styled(cv, Style::default().fg(colors.accent)));
+                }
+            }
             f.render_widget(
-                Paragraph::new(Span::styled(
-                    to_ascii(&preview),
-                    Style::default().fg(colors.muted),
-                )),
+                Paragraph::new(Line::from(preview_spans)),
                 Rect::new(inner.x, inner.y + inner.height - 1, inner.width, 1),
             );
         }
@@ -1398,14 +1647,23 @@ impl BlipTuiApp {
     fn render_footer(&self, f: &mut Frame, area: Rect, colors: &TuiColors) {
         let preset = SIZE_PRESETS[self.size_idx];
         let inner_w = area.width;
-        let mut keys: Vec<(&str, String, ratatui::style::Color)> = if inner_w < 116 {
-            vec![
-                ("[R]", "Run".to_string(), colors.accent),
-                (
-                    "[S]",
-                    format!("Size:{}", preset.label.replace(' ', "")),
-                    colors.down,
-                ),
+        let mut keys: Vec<(&str, String, ratatui::style::Color)> = Vec::new();
+        if self.testing {
+            keys.push(("[Esc]", "Cancel".to_string(), colors.warn));
+        } else {
+            keys.push(("[R]", "Run".to_string(), colors.accent));
+            keys.push((
+                "[S]",
+                if inner_w < 116 {
+                    format!("Size:{}", preset.label.replace(' ', ""))
+                } else {
+                    format!("Size: {}", preset.label)
+                },
+                colors.down,
+            ));
+        }
+        if inner_w < 116 {
+            keys.extend([
                 ("[Enter]", "Info".to_string(), colors.accent),
                 (
                     "[P]",
@@ -1417,11 +1675,9 @@ impl BlipTuiApp {
                     },
                 ),
                 ("[D]", "Del".to_string(), colors.accent),
-            ]
+            ]);
         } else {
-            vec![
-                ("[R]", "Run".to_string(), colors.accent),
-                ("[S]", format!("Size: {}", preset.label), colors.down),
+            keys.extend([
                 ("[Enter]", "Details".to_string(), colors.accent),
                 ("[↑/↓]", "Browse".to_string(), colors.accent),
                 (
@@ -1439,8 +1695,8 @@ impl BlipTuiApp {
                     },
                 ),
                 ("[D]", "Delete".to_string(), colors.accent),
-            ]
-        };
+            ]);
+        }
         if inner_w >= 94 {
             keys.push((
                 "[T]",
@@ -1462,9 +1718,14 @@ impl BlipTuiApp {
 
         let mut spans = Vec::new();
         for (cap, desc, col) in keys {
+            let key_label = cap.trim_start_matches('[').trim_end_matches(']');
+            let key_fg = if self.no_color { colors.select_fg } else { col };
             spans.push(Span::styled(
-                to_ascii(cap),
-                Style::default().fg(col).add_modifier(Modifier::BOLD),
+                to_ascii(&format!(" {key_label} ")),
+                Style::default()
+                    .fg(key_fg)
+                    .bg(colors.select_bg)
+                    .add_modifier(Modifier::BOLD),
             ));
             spans.push(Span::raw(" "));
             let desc_style = if cap == "[P]" && self.privacy {
@@ -1490,7 +1751,7 @@ impl BlipTuiApp {
         let Some(row) = self.rows.get(self.selected_idx) else {
             return;
         };
-        let w = 64u16.min(area.width.saturating_sub(4));
+        let w = 66u16.min(area.width.saturating_sub(4));
         let h = 16u16.min(area.height.saturating_sub(4));
         let rect = Rect::new((area.width - w) / 2, (area.height - h) / 2, w, h);
         f.render_widget(Clear, rect);
@@ -1498,6 +1759,7 @@ impl BlipTuiApp {
         let block = Block::default()
             .borders(Borders::ALL)
             .border_type(border_type)
+            .padding(Padding::new(2, 2, 1, 1))
             .border_style(Style::default().fg(colors.accent))
             .title(Span::styled(
                 format!(" RUN #{} DETAILS ", row.id),
@@ -1534,10 +1796,17 @@ impl BlipTuiApp {
         };
         let disp_edge = format_edge_node(&row.edge, self.privacy);
 
-        let lines = vec![
-            Line::from(format!("Tested At : {}", row.tested_at)),
+        let kv = |label: &'static str, val: String, col: ratatui::style::Color| -> Line<'static> {
             Line::from(vec![
-                Span::styled("Latency   : ", Style::default().fg(colors.muted)),
+                Span::styled(format!("{label:<10} "), Style::default().fg(colors.muted)),
+                Span::styled(val, Style::default().fg(col)),
+            ])
+        };
+
+        let lines = vec![
+            kv("Tested At", row.tested_at.clone(), colors.white),
+            Line::from(vec![
+                Span::styled("Latency    ", Style::default().fg(colors.muted)),
                 Span::styled(
                     format!("{:.1} ms", row.ping_ms),
                     Style::default()
@@ -1546,7 +1815,7 @@ impl BlipTuiApp {
                 ),
             ]),
             Line::from(vec![
-                Span::styled("Download  : ", Style::default().fg(colors.muted)),
+                Span::styled("Download   ", Style::default().fg(colors.muted)),
                 Span::styled(
                     format!("{:.2} Mbps ({:.1} MB)", row.download_mbps, row.down_mb),
                     Style::default()
@@ -1555,21 +1824,21 @@ impl BlipTuiApp {
                 ),
             ]),
             Line::from(vec![
-                Span::styled("Upload    : ", Style::default().fg(colors.muted)),
+                Span::styled("Upload     ", Style::default().fg(colors.muted)),
                 Span::styled(
                     format!("{:.2} Mbps ({:.1} MB)", row.upload_mbps, row.up_mb),
                     Style::default().fg(colors.up).add_modifier(Modifier::BOLD),
                 ),
             ]),
-            Line::from(format!("ISP       : {disp_isp}")),
-            Line::from(format!("Location  : {disp_loc}")),
-            Line::from(format!("Edge Node : {disp_edge}")),
-            Line::from(format!("Interface : {disp_iface}")),
-            Line::from(format!("VPN       : {disp_vpn}")),
-            Line::from(format!("Public IP : {disp_ip}")),
+            kv("ISP", disp_isp.to_string(), colors.white),
+            kv("Location", disp_loc.to_string(), colors.white),
+            kv("Edge Node", disp_edge, colors.accent),
+            kv("Interface", disp_iface, colors.accent),
+            kv("VPN", disp_vpn, colors.accent),
+            kv("Public IP", disp_ip.to_string(), colors.white),
             Line::from(""),
             Line::from(Span::styled(
-                to_ascii("[←/↑] Prev  [→/↓] Next  [P] Privacy  [Esc/Enter] Close"),
+                to_ascii("←/↑ Prev   →/↓ Next   P Privacy   Esc/Enter Close"),
                 Style::default().fg(colors.muted),
             )),
         ];
@@ -1592,6 +1861,7 @@ impl BlipTuiApp {
         let block = Block::default()
             .borders(Borders::ALL)
             .border_type(border_type)
+            .padding(Padding::new(2, 2, 1, 1))
             .border_style(Style::default().fg(colors.warn))
             .title(Span::styled(
                 " BLIP UPDATE ",
@@ -1632,8 +1902,14 @@ impl BlipTuiApp {
             lines.push(Line::from("Checking for updates..."));
         }
 
-        lines.push(Line::from(format!("Channel : {}", channel_label(&channel))));
-        lines.push(Line::from(format!("Upgrade : {cmd}")));
+        lines.push(Line::from(vec![
+            Span::styled("Channel  ", Style::default().fg(colors.muted)),
+            Span::styled(channel_label(&channel), Style::default().fg(colors.white)),
+        ]));
+        lines.push(Line::from(vec![
+            Span::styled("Upgrade  ", Style::default().fg(colors.muted)),
+            Span::styled(cmd, Style::default().fg(colors.accent)),
+        ]));
         if let Some((ref msg, _)) = self.clipboard_msg {
             lines.push(Line::from(Span::styled(
                 msg.as_str(),

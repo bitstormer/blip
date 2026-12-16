@@ -5,9 +5,9 @@
 
 Output assets/demo-formats.gif
 
-Set FontSize 14
-Set Width 1240
-Set Height 760
+Set FontSize 20
+Set Width 1360
+Set Height 820
 Set Padding 12
 Set Theme "Catppuccin Mocha"
 Set TypingSpeed 25ms
