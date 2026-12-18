@@ -1,0 +1,64 @@
+name: Build BLIP for Windows x64
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Build optimized Windows executable
+        run: cargo build --release --locked --target x86_64-pc-windows-msvc
+
+      - name: Assemble portable package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $package = "BLIP-Windows-x64"
+          New-Item -ItemType Directory -Force $package | Out-Null
+          Copy-Item "target/x86_64-pc-windows-msvc/release/blip.exe" "$package/blip.exe"
+          Copy-Item "LICENSE" "$package/LICENSE"
+          @'
+          BLIP for Windows x64
+
+          Run blip.exe from Windows Terminal, PowerShell, or Command Prompt.
+          Double-clicking the executable may open and close a console quickly;
+          use a terminal so you can interact with the dashboard and see output.
+
+          Interactive dashboard:
+            .\blip.exe
+
+          One-shot CLI test:
+            .\blip.exe --cli
+
+          Diagnostics:
+            .\blip.exe --doctor
+
+          The application stores its configuration and speed-test history in
+          your user profile under .blip. See the upstream README for all options:
+          https://github.com/aiimot/blip
+
+          This is a native x64 Windows build. It is not a GUI application.
+          '@ | Set-Content -Encoding utf8 "$package/README.txt"
+          Compress-Archive -Path "$package/*" -DestinationPath "BLIP-Windows-x64.zip" -Force
+
+      - name: Upload portable ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: BLIP-Windows-x64
+          path: BLIP-Windows-x64.zip
+          if-no-files-found: error
